@@ -148,8 +148,25 @@ if [[ -z "$DOMAIN" ]]; then
   [[ -n "$DOMAIN" ]] || DOMAIN="$(hostname -f 2>/dev/null || hostname)"
 fi
 [[ -n "$DOMAIN" ]] || die "No IP address or hostname detected. Set ARNET_DOMAIN."
+[[ "$DOMAIN" =~ ^[A-Za-z0-9.:-]+$ ]] || die "Invalid domain/IP: $DOMAIN"
+
+# When hostname given (not bare IP), add LAN IP as alias — panel also works via https://IP/
+DOMAIN_ALIASES="${ARNET_DOMAIN_ALIASES:-}"
+if [[ -z "$DOMAIN_ALIASES" && "$DOMAIN" =~ [A-Za-z] ]]; then
+  lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  if [[ "$lan_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && "$lan_ip" != "$DOMAIN" ]]; then
+    DOMAIN_ALIASES="$lan_ip"
+  fi
+fi
+DOMAIN_ALIASES="$(normalize_list "${DOMAIN_ALIASES:-}")"
+if [[ -n "$DOMAIN_ALIASES" ]]; then
+  for _a in $(echo "$DOMAIN_ALIASES" | tr ',' ' '); do
+    [[ "$_a" =~ ^[A-Za-z0-9.:-]+$ ]] || die "Invalid domain alias/IP: $_a"
+  done
+fi
 
 info "Domain/address:   $DOMAIN"
+[[ -n "$DOMAIN_ALIASES" ]] && info "Aliases (IP):     $DOMAIN_ALIASES"
 info "TLS mode:         internal (custom Caddy CA)"
 info "Panel allowlist:  $ALLOW"
 info "Agent allowlist:  $AGENT_ALLOW"
@@ -258,7 +275,7 @@ cat > "$ARNET_HOME/.env" <<ENV
 # Ar-Net Control Panel — local config (generated $(date -Is))
 ARNET_VERSION=${ARNET_IMAGE_TAG}
 ARNET_DOMAIN=${DOMAIN}
-ARNET_DOMAIN_ALIASES=
+ARNET_DOMAIN_ALIASES=${DOMAIN_ALIASES}
 ARNET_ALLOWLIST_CIDRS=${ALLOW}
 ARNET_AGENT_ALLOWLIST_CIDRS=${AGENT_ALLOW}
 ARNET_TLS_MODE=internal
@@ -277,6 +294,11 @@ PANEL_C="$(caddy_list "$ALLOW")"
 AGENT_C="$(caddy_list "$AGENT_ALLOW")"
 SITE_BLOCK="https://$(caddy_host "$DOMAIN")"
 SITE_BLOCK_AGENT="https://$(caddy_host "$DOMAIN"):9443, https://$(caddy_host "$DOMAIN"):8443"
+for _a in $(echo "$DOMAIN_ALIASES" | tr ',' ' '); do
+  [[ -n "$_a" ]] || continue
+  SITE_BLOCK+=", https://$(caddy_host "$_a")"
+  SITE_BLOCK_AGENT+=", https://$(caddy_host "$_a"):9443, https://$(caddy_host "$_a"):8443"
+done
 DEFAULT_SNI="$DOMAIN"
 GLOBAL_OPTS="default_sni $DEFAULT_SNI"
 
@@ -394,6 +416,12 @@ echo "${c_mag}==================================================================
 echo " Ar-Net Control Panel ${VERSION} — installed (local version)"
 echo "${c_mag}=====================================================================${c_off}"
 echo " Panel URL:      ${URL}"
+if [[ -n "$DOMAIN_ALIASES" ]]; then
+  for _a in $(echo "$DOMAIN_ALIASES" | tr ',' ' '); do
+    [[ -n "$_a" ]] || continue
+    echo " Alias (IP):     https://${_a}"
+  done
+fi
 echo " Network access: ${ALLOW}"
 echo
 echo " Login:          ${ADMIN_EMAIL}"
