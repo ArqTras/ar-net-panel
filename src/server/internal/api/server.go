@@ -34,6 +34,9 @@ import (
 	"github.com/ar-net/ar-net-panel/server/internal/store"
 )
 
+// swaggerHandler is defined in swagger.go
+var _ = swaggerHandler
+
 // Security/session constants.
 const (
 	SessionIdle        = 15 * time.Minute
@@ -150,6 +153,14 @@ func (s *Server) PanelHandler() http.Handler {
 		r.Use(i18n.Middleware)
 	}
 	r.Get("/healthz", s.handleHealth)
+
+	// Swagger UI (conditionally enabled via ARNET_SWAGGER_ENABLED)
+	swaggerPath := os.Getenv("ARNET_SWAGGER_PATH")
+	if swaggerPath == "" {
+		swaggerPath = "/swagger"
+	}
+	r.Mount(swaggerPath, swaggerHandler(swaggerPath))
+
 	// Public product docs (no login, no IP allowlist) — read-only embedded HTML/CSS/fonts.
 	pub := s.spa()
 	r.Handle("/dokumentacja", pub)

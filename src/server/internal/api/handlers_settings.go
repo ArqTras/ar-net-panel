@@ -20,6 +20,98 @@ import (
 	"github.com/ar-net/ar-net-panel/server/internal/store"
 )
 
+// OverviewResponse represents the dashboard overview response.
+type OverviewResponse struct {
+	TotalAgents       int    `json:"total_agents" example:"150"`
+	OnlineAgents      int    `json:"online_agents" example:"145"`
+	TotalClients      int    `json:"total_clients" example:"10"`
+	TotalBranches     int    `json:"total_branches" example:"25"`
+	TotalAssets       int    `json:"total_assets" example:"5000"`
+	OpenAlerts        int    `json:"open_alerts" example:"12"`
+	OpenTickets       int    `json:"open_tickets" example:"8"`
+	PendingUpdates    int    `json:"pending_updates" example:"5"`
+	Demo              bool   `json:"demo" example:"false"`
+}
+
+// AllowEntryResponse represents an IP allowlist entry.
+type AllowEntryResponse struct {
+	ID          string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Scope       string `json:"scope" example:"panel"`
+	CIDR        string `json:"cidr" example:"192.168.1.0/24"`
+	Description string `json:"description" example:"Office network"`
+	Enabled     bool   `json:"enabled" example:"true"`
+	CreatedBy   string `json:"created_by" example:"550e8400-e29b-41d4-a716-446655440001"`
+	CreatedAt   string `json:"created_at" example:"2024-01-15T10:30:00Z"`
+}
+
+// AllowListResponse represents the IP allowlist response.
+type AllowListResponse struct {
+	Items      []AllowEntryResponse `json:"items"`
+	YourIP     string               `json:"your_ip" example:"192.168.1.100"`
+	CacheTTLSec int                 `json:"cache_ttl_sec" example:"30"`
+}
+
+// AllowAddRequest represents the request to add an IP allowlist entry.
+type AllowAddRequest struct {
+	Scope       string `json:"scope" example:"panel"`
+	CIDR        string `json:"cidr" example:"192.168.1.0/24"`
+	Description string `json:"description" example:"Office network"`
+	TOTPCode    string `json:"totp_code" example:"123456"`
+}
+
+// AllowAddResponse represents the response after adding an allowlist entry.
+type AllowAddResponse struct {
+	ID   string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	CIDR string `json:"cidr" example:"192.168.1.0/24"`
+}
+
+// AllowDeleteRequest represents the request to delete an allowlist entry.
+type AllowDeleteRequest struct {
+	TOTPCode string `json:"totp_code" example:"123456"`
+}
+
+// PanelOptionsResponse represents the panel options response.
+type PanelOptionsResponse struct {
+	Options     map[string]any `json:"options"`
+	OptionTabs  []string       `json:"option_tabs"`
+	Note        string         `json:"note"`
+}
+
+// PanelOptionsPutRequest represents the request to update panel options.
+type PanelOptionsPutRequest struct {
+	Options  map[string]any `json:"options"`
+	TOTPCode string         `json:"totp_code" example:"123456"`
+}
+
+// PanelOptionsPutResponse represents the response after updating panel options.
+type PanelOptionsPutResponse struct {
+	OK      bool           `json:"ok" example:"true"`
+	Options map[string]any `json:"options"`
+}
+
+// SystemInfoResponse represents the system info response.
+type SystemInfoResponse struct {
+	Version          string `json:"version" example:"1.0.0"`
+	SchemaVersion    int    `json:"schema_version" example:"106"`
+	Demo             bool   `json:"demo" example:"false"`
+	PublicURL        string `json:"public_url" example:"https://panel.example.com"`
+	SessionIdleMin   int    `json:"session_idle_min" example:"15"`
+	SessionMaxH      int    `json:"session_max_h" example:"8"`
+	LockoutAfter     int    `json:"lockout_after" example:"5"`
+	LockoutMin       int    `json:"lockout_min" example:"15"`
+	AgentEnrollment  bool   `json:"agent_enrollment" example:"true"`
+	AgentCANotAfter  string `json:"agent_ca_not_after,omitempty" example:"2025-12-31T23:59:59Z"`
+}
+
+// handleOverview godoc
+// @Summary Get dashboard overview
+// @Description Get dashboard overview statistics including agent counts, alerts, tickets, etc.
+// @Tags Settings
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} OverviewResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /dashboard/overview [get]
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	tid, bid := requestScope(r)
 	o, err := s.Store.RealOverview(r.Context(), tid, bid)
@@ -31,6 +123,15 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, o)
 }
 
+// handleAllowList godoc
+// @Summary List IP allowlist entries
+// @Description Get all IP allowlist entries for panel and agent scopes.
+// @Tags Settings
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} AllowListResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /settings/ip-allowlist [get]
 func (s *Server) handleAllowList(w http.ResponseWriter, r *http.Request) {
 	list, err := s.Store.ListAllow(r.Context())
 	if err != nil {
@@ -51,14 +152,21 @@ func ValidateAllowPrefix(p netip.Prefix) error {
 	return nil
 }
 
+// handleAllowAdd godoc
+// @Summary Add IP allowlist entry
+// @Description Add a new CIDR entry to the IP allowlist for panel or agent scope. Requires admin role and TOTP.
+// @Tags Settings
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param request body AllowAddRequest true "Allowlist entry data"
+// @Success 201 {object} AllowAddResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /settings/ip-allowlist [post]
 func (s *Server) handleAllowAdd(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
-	var req struct {
-		Scope       string `json:"scope"`
-		CIDR        string `json:"cidr"`
-		Description string `json:"description"`
-		TOTPCode    string `json:"totp_code"`
-	}
+	var req AllowAddRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -103,12 +211,25 @@ func (s *Server) handleAllowAdd(w http.ResponseWriter, r *http.Request) {
 
 var errLockout = errors.New("lockout")
 
+// handleAllowDelete godoc
+// @Summary Delete IP allowlist entry
+// @Description Delete an IP allowlist entry. Cannot delete if it would lock out the current user. Requires admin role and TOTP.
+// @Tags Settings
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Allowlist entry ID (UUID)" format(uuid)
+// @Param request body AllowDeleteRequest true "TOTP code"
+// @Success 200 {object} map[string]any
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Not found"
+// @Failure 409 {object} map[string]string "Would lock out requester"
+// @Router /settings/ip-allowlist/{id} [delete]
 func (s *Server) handleAllowDelete(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
 	id := chi.URLParam(r, "id")
-	var req struct {
-		TOTPCode string `json:"totp_code"`
-	}
+	var req AllowDeleteRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -156,6 +277,40 @@ func (s *Server) handleAllowDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "cidr": deleted.CIDR})
 }
 
+// UsersListResponse represents the users list response.
+type UsersListResponse struct {
+	Items []store.User `json:"items"`
+}
+
+// UserCreateRequest represents the request to create a user.
+type UserCreateRequest struct {
+	Email       string `json:"email" example:"user@example.com"`
+	DisplayName string `json:"display_name" example:"John Doe"`
+	Role        string `json:"role" example:"operator"`
+	TenantID    string `json:"tenant_id,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	BranchID    string `json:"branch_id,omitempty" example:"550e8400-e29b-41d4-a716-446655440001"`
+	TOTPCode    string `json:"totp_code" example:"123456"`
+}
+
+// UserCreateResponse represents the response after creating a user.
+type UserCreateResponse struct {
+	ID              string `json:"id" example:"550e8400-e29b-41d4-a716-446655440002"`
+	Email           string `json:"email" example:"user@example.com"`
+	OneTimePassword string `json:"one_time_password" example:"generatedpassword123"`
+	Role            string `json:"role" example:"operator"`
+	EmailSent       bool   `json:"email_sent" example:"true"`
+	EmailError      string `json:"email_error,omitempty" example:"SMTP not configured"`
+}
+
+// handleUsers godoc
+// @Summary List all users
+// @Description Get all users in the system. Requires admin role.
+// @Tags Settings
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} UsersListResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /users [get]
 func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := s.Store.ListUsers(r.Context())
 	if err != nil {
@@ -168,16 +323,22 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"items": users})
 }
 
+// handleUserCreate godoc
+// @Summary Create a new user
+// @Description Create a new user with the specified role. For client roles, tenant_id is required. Requires admin role and TOTP.
+// @Tags Settings
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param request body UserCreateRequest true "User creation data"
+// @Success 201 {object} UserCreateResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 409 {object} map[string]string "User already exists"
+// @Router /users [post]
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
-	var req struct {
-		Email       string `json:"email"`
-		DisplayName string `json:"display_name"`
-		Role        string `json:"role"`
-		TenantID    string `json:"tenant_id"`
-		BranchID    string `json:"branch_id"`
-		TOTPCode    string `json:"totp_code"`
-	}
+	var req UserCreateRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -266,17 +427,42 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, out)
 }
 
+// UserPatchRequest represents the request to update a user.
+type UserPatchRequest struct {
+	Disabled        *bool    `json:"disabled" example:"false"`
+	ResetMFA        bool     `json:"reset_mfa" example:"false"`
+	ResetPassword   bool     `json:"reset_password" example:"false"`
+	WindowsAccounts []string `json:"windows_accounts,omitempty" example:"[\"DOMAIN\\\\user\"]"`
+	SetWindowsAccts bool     `json:"-"`
+	TOTPCode        string   `json:"totp_code" example:"123456"`
+}
+
+// UserPatchResponse represents the response after updating a user.
+type UserPatchResponse struct {
+	OK              bool   `json:"ok" example:"true"`
+	OneTimePassword string `json:"one_time_password,omitempty" example:"newpassword123"`
+	EmailSent       bool   `json:"email_sent,omitempty" example:"true"`
+	EmailError      string `json:"email_error,omitempty" example:"SMTP not configured"`
+}
+
+// handleUserPatch godoc
+// @Summary Update a user
+// @Description Update user properties (disable/enable, reset MFA, reset password, set Windows accounts). Requires admin role and TOTP.
+// @Tags Settings
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "User ID (UUID)" format(uuid)
+// @Param request body UserPatchRequest true "User update data"
+// @Success 200 {object} UserPatchResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Not found"
+// @Router /users/{id} [patch]
 func (s *Server) handleUserPatch(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
 	id := chi.URLParam(r, "id")
-	var req struct {
-		Disabled        *bool    `json:"disabled"`
-		ResetMFA        bool     `json:"reset_mfa"`
-		ResetPassword   bool     `json:"reset_password"`
-		WindowsAccounts []string `json:"windows_accounts"`
-		SetWindowsAccts bool     `json:"-"`
-		TOTPCode        string   `json:"totp_code"`
-	}
+	var req UserPatchRequest
 	var raw map[string]json.RawMessage
 	if !s.decode(w, r, &raw) {
 		return
@@ -490,6 +676,15 @@ func (s *Server) handleAuditExport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"exported_at": s.now().UTC(), "verify": res, "hash_algorithm": "sha256(prev_hash || canonical_json(entry))", "entries": all})
 }
 
+// handleSystemInfo godoc
+// @Summary Get system info
+// @Description Get system information including version, schema version, and configuration.
+// @Tags Settings
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} SystemInfoResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /system/info [get]
 func (s *Server) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 	v, _ := s.Store.SchemaVersion(r.Context())
 	writeJSON(w, 200, map[string]any{"version": s.Version, "schema_version": v, "demo": s.Cfg.DemoData, "public_url": s.Cfg.PublicURL,
@@ -598,6 +793,15 @@ func (s *Server) loadPanelOptions(ctx context.Context) (map[string]any, error) {
 	return mergePanelOptions(stored), nil
 }
 
+// handlePanelOptionsGet godoc
+// @Summary Get panel options
+// @Description Get all panel options/settings organized by tabs.
+// @Tags Settings
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} PanelOptionsResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /settings/options [get]
 func (s *Server) handlePanelOptionsGet(w http.ResponseWriter, r *http.Request) {
 	opts, err := s.loadPanelOptions(r.Context())
 	if err != nil {
@@ -611,11 +815,20 @@ func (s *Server) handlePanelOptionsGet(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handlePanelOptionsPut godoc
+// @Summary Update panel options
+// @Description Update panel options/settings. Requires admin role and TOTP.
+// @Tags Settings
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param request body PanelOptionsPutRequest true "Panel options data"
+// @Success 200 {object} PanelOptionsPutResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /settings/options [put]
 func (s *Server) handlePanelOptionsPut(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Options  map[string]any `json:"options"`
-		TOTPCode string         `json:"totp_code"`
-	}
+	var req PanelOptionsPutRequest
 	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}

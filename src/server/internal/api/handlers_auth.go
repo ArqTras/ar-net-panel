@@ -18,6 +18,84 @@ import (
 
 const totpIssuer = "Ar-Net Panel"
 
+// LoginRequest represents the login request payload.
+// @Description Login request with email and password
+type LoginRequest struct {
+	Email    string `json:"email" example:"admin@example.com"`
+	Password string `json:"password" example:"secret123"`
+}
+
+// LoginResponse represents the login response.
+// @Description Login response with MFA requirement info
+type LoginResponse struct {
+	MFARequired  bool   `json:"mfa_required" example:"true"`
+	MFAEnrolled  bool   `json:"mfa_enrolled" example:"false"`
+	CSRF         string `json:"csrf" example:"abc123token"`
+}
+
+// MFASetupResponse represents the MFA setup response.
+// @Description MFA setup response with secret and QR code URL
+type MFASetupResponse struct {
+	Secret     string `json:"secret" example:"JBSWY3DPEHPK3PXP"`
+	OTPAuthURI string `json:"otpauth_uri" example:"otpauth://totp/Ar-Net%20Panel:admin@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Ar-Net%20Panel"`
+	QRURL      string `json:"qr_url" example:"/api/v1/auth/mfa/qr.png"`
+}
+
+// MFAVerifyRequest represents the MFA verification request.
+// @Description MFA verification with TOTP code or recovery code
+type MFAVerifyRequest struct {
+	Code         string `json:"code" example:"123456"`
+	RecoveryCode string `json:"recovery_code" example:"ABCD-EFGH"`
+}
+
+// MFAVerifyResponse represents the MFA verification response.
+// @Description MFA verification response with session info
+type MFAVerifyResponse struct {
+	OK               bool     `json:"ok" example:"true"`
+	CSRF             string   `json:"csrf" example:"newcsrf123token"`
+	RecoveryCodes    []string `json:"recovery_codes,omitempty" example:"[\"ABCD-EFGH\", \"IJKL-MNOP\"]"`
+	MustChangePassword bool   `json:"must_change_password" example:"false"`
+}
+
+// LogoutResponse represents the logout response.
+type LogoutResponse struct {
+	OK bool `json:"ok" example:"true"`
+}
+
+// MeResponse represents the current user info.
+// @Description Current authenticated user information
+type MeResponse struct {
+	ID                 string     `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Email              string     `json:"email" example:"admin@example.com"`
+	DisplayName        string     `json:"display_name" example:"Admin User"`
+	Role               string     `json:"role" example:"admin"`
+	TenantID           string     `json:"tenant_id,omitempty" example:"550e8400-e29b-41d4-a716-446655440001"`
+	BranchID           string     `json:"branch_id,omitempty" example:"550e8400-e29b-41d4-a716-446655440002"`
+	TenantName         string     `json:"tenant_name,omitempty" example:"Default Client"`
+	BranchName         string     `json:"branch_name,omitempty" example:"Main Branch"`
+	WindowsAccounts    []string   `json:"windows_accounts,omitempty" example:"[\"DOMAIN\\user\"]"`
+	TOTPEnabled        bool       `json:"totp_enabled" example:"true"`
+	MustChangePassword bool       `json:"must_change_password" example:"false"`
+	LastLoginAt        *time.Time `json:"last_login_at,omitempty" example:"2024-01-15T10:30:00Z"`
+	CSRF               string     `json:"csrf" example:"csrftoken123"`
+	SessionExpiresAt   time.Time  `json:"session_expires_at" example:"2024-01-15T18:30:00Z"`
+	IdleTimeoutSec     int        `json:"idle_timeout_sec" example:"900"`
+	RecoveryCodesLeft  int        `json:"recovery_codes_left" example:"8"`
+	Demo               bool       `json:"demo" example:"false"`
+	Version            string     `json:"version" example:"1.0.0"`
+}
+
+// PasswordChangeRequest represents the password change request.
+type PasswordChangeRequest struct {
+	Current string `json:"current_password" example:"oldsecret123"`
+	New     string `json:"new_password" example:"newsecret456"`
+}
+
+// PasswordChangeResponse represents the password change response.
+type PasswordChangeResponse struct {
+	OK bool `json:"ok" example:"true"`
+}
+
 type meResp struct {
 	ID                 string     `json:"id"`
 	Email              string     `json:"email"`
@@ -46,16 +124,25 @@ func neverLocks(u *store.User) bool {
 	return u != nil
 }
 
+// handleLogin godoc
+// @Summary User login
+// @Description Authenticate user with email and password. Returns MFA requirement status.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param request body LoginRequest true "Login credentials"
+// @Success 200 {object} LoginResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Invalid credentials"
+// @Failure 429 {object} map[string]string "Rate limited"
+// @Router /auth/login [post]
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	if !sameOrigin(r) {
 		writeErr(w, 403, "csrf", "Nieprawidłowe źródło żądania.")
 		return
 	}
-	var req struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
-	}
+	var req LoginRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -136,14 +223,33 @@ func (s *Server) failure(r *http.Request, u *store.User, reason string) {
 	}
 }
 
+// handleLogout godoc
+// @Summary User logout
+// @Description Logout the current user and invalidate session.
+// @Tags Auth
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} LogoutResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /auth/logout [post]
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
 	_ = s.Store.DeleteSession(r.Context(), c.Sess.ID)
 	s.clearSessionCookie(w)
 	s.audit(r, c.User.ID, "auth.logout", "user", c.User.ID, "ok", nil)
-	writeJSON(w, 200, map[string]bool{"ok": true})
+	writeJSON(w, 200, LogoutResponse{OK: true})
 }
 
+// handleMFASetup godoc
+// @Summary Start MFA setup
+// @Description Initialize TOTP-based MFA setup for the current user. Returns secret and QR code URL.
+// @Tags Auth
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} MFASetupResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 409 {object} map[string]string "MFA already enrolled"
+// @Router /auth/mfa/setup [post]
 func (s *Server) handleMFASetup(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
 	if c.User.TOTPEnabled {
@@ -165,7 +271,7 @@ func (s *Server) handleMFASetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, c.User.ID, "auth.mfa_setup_started", "user", c.User.ID, "ok", nil)
-	writeJSON(w, 200, map[string]string{"secret": secret, "otpauth_uri": auth.TOTPURI(totpIssuer, c.User.Email, secret), "qr_url": "/api/v1/auth/mfa/qr.png"})
+	writeJSON(w, 200, MFASetupResponse{Secret: secret, OTPAuthURI: auth.TOTPURI(totpIssuer, c.User.Email, secret), QRURL: "/api/v1/auth/mfa/qr.png"})
 }
 
 func (s *Server) userSecret(u *store.User) (string, error) {
@@ -201,12 +307,21 @@ func (s *Server) handleMFAQR(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(pngBytes)
 }
 
+// handleMFAVerify godoc
+// @Summary Verify MFA code
+// @Description Verify TOTP code or recovery code to complete login or MFA enrollment.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param request body MFAVerifyRequest true "MFA verification code"
+// @Success 200 {object} MFAVerifyResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Invalid code"
+// @Failure 429 {object} map[string]string "Rate limited"
+// @Router /auth/mfa/verify [post]
 func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
-	var req struct {
-		Code         string `json:"code"`
-		RecoveryCode string `json:"recovery_code"`
-	}
+	var req MFAVerifyRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -290,6 +405,15 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "csrf": csrf, "recovery_codes": recovery, "must_change_password": u.MustChangePassword})
 }
 
+// handleMe godoc
+// @Summary Get current user info
+// @Description Get information about the currently authenticated user.
+// @Tags Auth
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} MeResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /me [get]
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
 	left, _ := s.Store.RemainingRecoveryCodes(r.Context(), c.User.ID)
@@ -301,12 +425,21 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		RecoveryCodesLeft: left, Demo: s.Cfg.DemoData, Version: s.Version})
 }
 
+// handlePassword godoc
+// @Summary Change password
+// @Description Change the current user's password.
+// @Tags Auth
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param request body PasswordChangeRequest true "Current and new password"
+// @Success 200 {object} PasswordChangeResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Invalid credentials"
+// @Router /auth/password [post]
 func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
-	var req struct {
-		Current string `json:"current_password"`
-		New     string `json:"new_password"`
-	}
+	var req PasswordChangeRequest
 	if !s.decode(w, r, &req) {
 		return
 	}

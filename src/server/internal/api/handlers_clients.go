@@ -15,6 +15,89 @@ import (
 
 var reSlug = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
+// TenantDetail represents a tenant (client) with its branches.
+type TenantDetail struct {
+	ID          string       `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Name        string       `json:"name" example:"Acme Corp"`
+	Slug        string       `json:"slug" example:"acme-corp"`
+	CreatedAt   string       `json:"created_at" example:"2024-01-15T10:30:00Z"`
+	Branches    []BranchInfo `json:"branches,omitempty"`
+}
+
+// BranchInfo represents a branch/office of a tenant.
+type BranchInfo struct {
+	ID        string `json:"id" example:"550e8400-e29b-41d4-a716-446655440001"`
+	Name      string `json:"name" example:"Main Office"`
+	Code      string `json:"code" example:"HQ"`
+	City      string `json:"city" example:"Warsaw"`
+	Address   string `json:"address" example:"ul. Przykładowa 1"`
+	Enabled   bool   `json:"enabled" example:"true"`
+	TenantID  string `json:"tenant_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	CreatedAt string `json:"created_at" example:"2024-01-15T10:30:00Z"`
+}
+
+// ClientsListResponse represents the response for listing clients.
+type ClientsListResponse struct {
+	Clients  []TenantDetail `json:"clients"`
+	Branches []BranchInfo   `json:"branches"`
+}
+
+// ClientCreateRequest represents the request to create a client.
+type ClientCreateRequest struct {
+	Name     string `json:"name" example:"Acme Corp"`
+	Slug     string `json:"slug" example:"acme-corp"`
+	TOTPCode string `json:"totp_code" example:"123456"`
+}
+
+// ClientCreateResponse represents the response after creating a client.
+type ClientCreateResponse struct {
+	OK   bool   `json:"ok" example:"true"`
+	ID   string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Slug string `json:"slug" example:"acme-corp"`
+}
+
+// ClientPatchRequest represents the request to update a client.
+type ClientPatchRequest struct {
+	Name                 string `json:"name" example:"Acme Corp Updated"`
+	OfflineGraceSeconds  *int   `json:"offline_grace_seconds" example:"300"`
+	TOTPCode             string `json:"totp_code" example:"123456"`
+}
+
+// BranchCreateRequest represents the request to create a branch.
+type BranchCreateRequest struct {
+	TenantID string `json:"tenant_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Name     string `json:"name" example:"Branch Office"`
+	Code     string `json:"code" example:"BR1"`
+	City     string `json:"city" example:"Krakow"`
+	Address  string `json:"address" example:"ul. Inna 5"`
+	TOTPCode string `json:"totp_code" example:"123456"`
+}
+
+// BranchCreateResponse represents the response after creating a branch.
+type BranchCreateResponse struct {
+	OK  bool   `json:"ok" example:"true"`
+	ID  string `json:"id" example:"550e8400-e29b-41d4-a716-446655440001"`
+}
+
+// BranchPatchRequest represents the request to update a branch.
+type BranchPatchRequest struct {
+	Name     string `json:"name" example:"Branch Office Updated"`
+	Code     string `json:"code" example:"BR1"`
+	City     string `json:"city" example:"Krakow"`
+	Address  string `json:"address" example:"ul. Inna 5"`
+	Enabled  *bool  `json:"enabled" example:"true"`
+	TOTPCode string `json:"totp_code" example:"123456"`
+}
+
+// handleClientsList godoc
+// @Summary List clients/tenants
+// @Description Get all clients (tenants) and their branches. Scoped to current tenant for client users.
+// @Tags Clients
+// @Security CookieAuth
+// @Produce json
+// @Success 200 {object} ClientsListResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /clients [get]
 func (s *Server) handleClientsList(w http.ResponseWriter, r *http.Request) {
 	tid, _ := tenantScope(current(r).User)
 	if tid != "" {
@@ -52,12 +135,21 @@ func (s *Server) handleClientsList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"clients": nz(clients), "branches": nz(branches)})
 }
 
+// handleClientCreate godoc
+// @Summary Create a new client/tenant
+// @Description Create a new tenant (client) with optional slug. Requires admin role.
+// @Tags Clients
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param request body ClientCreateRequest true "Client creation data"
+// @Success 201 {object} ClientCreateResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 409 {object} map[string]string "Slug already exists"
+// @Router /clients [post]
 func (s *Server) handleClientCreate(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name     string `json:"name"`
-		Slug     string `json:"slug"`
-		TOTPCode string `json:"totp_code"`
-	}
+	var req ClientCreateRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -99,17 +191,27 @@ func (s *Server) handleClientCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, map[string]any{"ok": true, "id": id, "slug": slug})
 }
 
+// handleClientPatch godoc
+// @Summary Update a client/tenant
+// @Description Update tenant name and/or offline grace period. Requires admin role.
+// @Tags Clients
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Client ID (UUID)" format(uuid)
+// @Param request body ClientPatchRequest true "Client update data"
+// @Success 200 {object} map[string]bool
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Not found"
+// @Router /clients/{id} [patch]
 func (s *Server) handleClientPatch(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
 		writeErr(w, 404, "not_found", "Nie znaleziono klienta.")
 		return
 	}
-	var req struct {
-		Name                 string `json:"name"`
-		OfflineGraceSeconds  *int   `json:"offline_grace_seconds"`
-		TOTPCode             string `json:"totp_code"`
-	}
+	var req ClientPatchRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -149,15 +251,21 @@ func (s *Server) handleClientPatch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// handleBranchCreate godoc
+// @Summary Create a new branch/office
+// @Description Create a new branch for a tenant. Requires admin role.
+// @Tags Clients
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param request body BranchCreateRequest true "Branch creation data"
+// @Success 201 {object} BranchCreateResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 409 {object} map[string]string "Branch name already exists"
+// @Router /branches [post]
 func (s *Server) handleBranchCreate(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		TenantID string `json:"tenant_id"`
-		Name     string `json:"name"`
-		Code     string `json:"code"`
-		City     string `json:"city"`
-		Address  string `json:"address"`
-		TOTPCode string `json:"totp_code"`
-	}
+	var req BranchCreateRequest
 	if !s.decode(w, r, &req) {
 		return
 	}

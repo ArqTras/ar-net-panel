@@ -17,3 +17,8 @@ server-pin.txt
 **/server-pin.txt
 tmp-*.py
 tmp-*.sh
+
+# Generated Swagger/OpenAPI docs
+src/server/docs/swagger.json
+src/server/docs/swagger.yaml
+src/server/docs/docs.go

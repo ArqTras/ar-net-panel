@@ -14,6 +14,93 @@ import (
 	"github.com/ar-net/ar-net-panel/server/internal/store"
 )
 
+// RemoteStartRequest represents the request to start a remote desktop session.
+type RemoteStartRequest struct {
+	TOTPCode       string `json:"totp_code" example:"123456"`
+	ViewOnly       bool   `json:"view_only" example:"false"`
+	RequireConsent bool   `json:"require_consent" example:"true"`
+	BlockInput     bool   `json:"block_input" example:"false"`
+	MonitorIndex   int    `json:"monitor_index" example:"0"`
+	MultiAdmin     bool   `json:"multi_admin" example:"false"`
+}
+
+// RemoteStartResponse represents the response after starting a remote session.
+type RemoteStartResponse struct {
+	OK           bool   `json:"ok" example:"true"`
+	SessionID    string `json:"session_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Hostname     string `json:"hostname" example:"DESKTOP-ABC123"`
+	ViewOnly     bool   `json:"view_only" example:"false"`
+	BlockInput   bool   `json:"block_input" example:"false"`
+	MonitorIndex int    `json:"monitor_index" example:"0"`
+	MultiAdmin   bool   `json:"multi_admin" example:"false"`
+	ExpiresAt    string `json:"expires_at" example:"2024-01-15T11:00:00Z"`
+	CommandID    string `json:"command_id" example:"550e8400-e29b-41d4-a716-446655440001"`
+	WSPath       string `json:"ws_path" example:"/api/v1/remote/550e8400-e29b-41d4-a716-446655440000/ws"`
+	UseRelay     bool   `json:"use_relay" example:"false"`
+	ViaRelay     bool   `json:"via_relay" example:"false"`
+	RelayReason  string `json:"relay_reason,omitempty" example:"agent_behind_nat"`
+	Note         string `json:"note" example:"Agent połączy się w następnym cyklu (~5 s jeśli online). Podgląd w oknie pulpitu."`
+}
+
+// RemoteStopResponse represents the response after stopping a remote session.
+type RemoteStopResponse struct {
+	OK bool `json:"ok" example:"true"`
+}
+
+// RemoteStatusResponse represents the status of a remote session.
+type RemoteStatusResponse struct {
+	SessionID       string `json:"session_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	AgentID         string `json:"agent_id" example:"550e8400-e29b-41d4-a716-446655440001"`
+	Status          string `json:"status" example:"active"`
+	ViewOnly        bool   `json:"view_only" example:"false"`
+	BlockInput      bool   `json:"block_input" example:"false"`
+	Width           int    `json:"width" example:"1920"`
+	Height          int    `json:"height" example:"1080"`
+	Error           string `json:"error,omitempty" example:""`
+	CreatedAt       string `json:"created_at" example:"2024-01-15T10:30:00Z"`
+	ExpiresAt       string `json:"expires_at" example:"2024-01-15T11:00:00Z"`
+	LastFrameAt     *string `json:"last_frame_at,omitempty" example:"2024-01-15T10:35:00Z"`
+	FrameSeq        int64  `json:"frame_seq" example:"150"`
+	AgentConnected  bool   `json:"agent_connected" example:"true"`
+	StreamPhase     string `json:"stream_phase" example:"streaming"`
+	HelperState     string `json:"helper_state" example:"ready"`
+	Desktop         string `json:"desktop" example:"default"`
+	SecureDesktop   bool   `json:"secure_desktop" example:"false"`
+	LastFrameAgeMs  int64  `json:"last_frame_age_ms" example:"500"`
+	BytesUploaded   int64  `json:"bytes_uploaded" example:"1024000"`
+	StallCount      int    `json:"stall_count" example:"0"`
+	WSPath          string `json:"ws_path" example:"/api/v1/remote/550e8400-e29b-41d4-a716-446655440000/ws"`
+	ViaRelay        bool   `json:"via_relay" example:"false"`
+	UseRelay        bool   `json:"use_relay" example:"false"`
+}
+
+// RemoteInputRequest represents input events for a remote session.
+type RemoteInputRequest struct {
+	Events []remotedesk.InputEvent `json:"events"`
+}
+
+// RemoteInputResponse represents the response after sending input.
+type RemoteInputResponse struct {
+	OK     bool `json:"ok" example:"true"`
+	Queued int  `json:"queued" example:"5"`
+}
+
+// handleRemoteStart godoc
+// @Summary Start remote desktop session
+// @Description Start a new remote desktop session for an agent.
+// @Tags Remote Desktop
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Agent ID (UUID)" format(uuid)
+// @Param request body RemoteStartRequest true "Remote session parameters"
+// @Success 200 {object} RemoteStartResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Agent not found"
+// @Failure 409 {object} map[string]string "Agent revoked"
+// @Failure 503 {object} map[string]string "Remote desktop unavailable"
+// @Router /remote/{id}/start [post]
 func (s *Server) handleRemoteStart(w http.ResponseWriter, r *http.Request) {
 	agentID := chi.URLParam(r, "id")
 	var req struct {
@@ -139,6 +226,18 @@ func (s *Server) handleRemoteStart(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleRemoteStop godoc
+// @Summary Stop remote desktop session
+// @Description Stop an active remote desktop session.
+// @Tags Remote Desktop
+// @Security CookieAuth
+// @Produce json
+// @Param id path string true "Session ID (UUID)" format(uuid)
+// @Success 200 {object} RemoteStopResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Session not found"
+// @Failure 409 {object} map[string]string "Session not active"
+// @Router /remote/{id}/stop [post]
 func (s *Server) handleRemoteStop(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
@@ -178,6 +277,17 @@ func (s *Server) handleRemoteStop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// handleRemoteStatus godoc
+// @Summary Get remote desktop session status
+// @Description Get the current status of a remote desktop session.
+// @Tags Remote Desktop
+// @Security CookieAuth
+// @Produce json
+// @Param id path string true "Session ID (UUID)" format(uuid)
+// @Success 200 {object} RemoteStatusResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Session not found"
+// @Router /remote/{id} [get]
 func (s *Server) handleRemoteStatus(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
@@ -231,6 +341,24 @@ func (s *Server) handleRemoteStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// handleRemoteFrame godoc
+// @Summary Get remote desktop frame
+// @Description Get the latest frame (JPEG) from a remote desktop session via long-polling.
+// @Tags Remote Desktop
+// @Security CookieAuth
+// @Produce image/jpeg
+// @Param id path string true "Session ID (UUID)" format(uuid)
+// @Param wait_ms query integer false "Max wait time in milliseconds" default(0) maximum(5000)
+// @Param since query integer false "Frame sequence number to wait for"
+// @Success 200 {file} binary "JPEG frame"
+// @Success 204 "No new frame"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Session not found"
+// @Failure 410 {object} map[string]string "Session ended"
+// @Header 200 {string} X-Frame-Seq "Frame sequence number"
+// @Header 200 {string} X-Frame-Width "Frame width"
+// @Header 200 {string} X-Frame-Height "Frame height"
+// @Router /remote/{id}/frame [get]
 func (s *Server) handleRemoteFrame(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) || s.Remote == nil {
@@ -273,6 +401,20 @@ func (s *Server) handleRemoteFrame(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+// handleRemoteInput godoc
+// @Summary Send input to remote desktop session
+// @Description Send keyboard/mouse input events to an active remote desktop session.
+// @Tags Remote Desktop
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Session ID (UUID)" format(uuid)
+// @Param request body RemoteInputRequest true "Input events"
+// @Success 200 {object} RemoteInputResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 403 {object} map[string]string "View only session"
+// @Failure 404 {object} map[string]string "Session not found"
+// @Router /remote/{id}/input [post]
 func (s *Server) handleRemoteInput(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) || s.Remote == nil {

@@ -12,8 +12,45 @@ import (
 	"github.com/ar-net/ar-net-panel/server/internal/store"
 )
 
-// handleAgentFileScan queues a signed file_scan command (Ar-Net multimedia/zip inventory).
-// Payload is filled from the tenant file_scan_policies row when present.
+// InventoryScanRequest represents the request to trigger an inventory scan.
+type InventoryScanRequest struct {
+	TOTPCode string `json:"totp_code" example:"123456"`
+}
+
+// InventoryScanResponse represents the response after queuing an inventory scan.
+type InventoryScanResponse struct {
+	CommandID string `json:"command_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	OK        bool   `json:"ok" example:"true"`
+	Type      string `json:"type" example:"file_scan"`
+}
+
+// FileScanPolicyResponse represents the file scan policy.
+type FileScanPolicyResponse struct {
+	Enabled               bool     `json:"enabled" example:"true"`
+	ScanUserProfiles      bool     `json:"scan_user_profiles" example:"true"`
+	ScanProgramFiles      bool     `json:"scan_program_files" example:"false"`
+	ExtraPaths            []string `json:"extra_paths,omitempty" example:"[\"C:\\\\Custom\\\\Path\"]"`
+	IncludeExtensions     []string `json:"include_extensions,omitempty" example:"[\".exe\", \".dll\"]"`
+	MaxFileSizeMB         int      `json:"max_file_size_mb" example:"100"`
+	MaxResults            int      `json:"max_results" example:"2000"`
+	PolicyEnabled         bool     `json:"policy_enabled" example:"true"`
+}
+
+// handleAgentFileScan godoc
+// @Summary Queue file scan command
+// @Description Queue a file scan command for an agent. Uses tenant file scan policy if configured.
+// @Tags Inventory
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Agent ID (UUID)" format(uuid)
+// @Param request body InventoryScanRequest true "Scan request with optional TOTP"
+// @Success 200 {object} InventoryScanResponse
+// @Failure 400 {object} map[string]string "Bad request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Agent not found"
+// @Failure 503 {object} map[string]string "Command signer not configured"
+// @Router /agents/{id}/file-scan [post]
 func (s *Server) handleAgentFileScan(w http.ResponseWriter, r *http.Request) {
 	payload := map[string]any{"timeout_sec": 300}
 	id := chi.URLParam(r, "id")

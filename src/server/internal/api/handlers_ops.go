@@ -122,6 +122,28 @@ func (e userErr) Error() string { return e.msg }
 
 // ---------- agents & enrollment ----------
 
+// AgentListResponse represents the response for listing agents.
+type AgentListResponse struct {
+	Agents            []store.AgentRow `json:"agents"`
+	Tenants           []store.Tenant   `json:"tenants"`
+	Demo              bool             `json:"demo"`
+	LatestPackage     *agentpkg.Info   `json:"latest_package,omitempty"`
+	EnrollmentEnabled bool             `json:"enrollment_enabled"`
+	AgentServerPin    string           `json:"agent_server_pin"`
+	PublicURL         string           `json:"public_url"`
+	Tokens            []store.EnrollmentToken `json:"tokens,omitempty"`
+}
+
+// handleAgents godoc
+// @Summary List agents
+// @Description Get all agents with their details. Scoped to current tenant for client users.
+// @Tags Agents
+// @Security CookieAuth
+// @Produce json
+// @Param include_superseded query boolean false "Include superseded agents"
+// @Success 200 {object} AgentListResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Router /agents [get]
 func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
 	tid, bid := requestScope(r)
@@ -269,6 +291,41 @@ func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// AgentDetailResponse represents an agent detail response.
+type AgentDetailResponse struct {
+	ID              string  `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Hostname        string  `json:"hostname" example:"DESKTOP-ABC123"`
+	Status          string  `json:"status" example:"active"`
+	TenantID        string  `json:"tenant_id" example:"550e8400-e29b-41d4-a716-446655440001"`
+	BranchID        string  `json:"branch_id" example:"550e8400-e29b-41d4-a716-446655440002"`
+	AgentVersion    string  `json:"agent_version" example:"1.0.0"`
+	OS              string  `json:"os" example:"Windows 10 Pro"`
+	OSVersion       string  `json:"os_version" example:"10.0.19045"`
+	Arch            string  `json:"arch" example:"amd64"`
+	IP              string  `json:"ip" example:"192.168.1.100"`
+	LastHeartbeat   *string `json:"last_heartbeat,omitempty" example:"2024-01-15T10:30:00Z"`
+	EnrolledAt      string  `json:"enrolled_at" example:"2024-01-10T10:30:00Z"`
+	Outdated        bool    `json:"outdated" example:"false"`
+	UpdateStatus    string  `json:"update_status" example:"current"`
+	UpdateError     string  `json:"update_error,omitempty" example:""`
+	TargetVersion   string  `json:"target_version,omitempty" example:""`
+	PublicKey       string  `json:"public_key,omitempty" example:"base64..."`
+	LastCommandAt   *string `json:"last_command_at,omitempty" example:"2024-01-15T10:30:00Z"`
+	BranchName      string  `json:"branch_name,omitempty" example:"Main Office"`
+	TenantName      string  `json:"tenant_name,omitempty" example:"Acme Corp"`
+}
+
+// handleAgentDetail godoc
+// @Summary Get agent details
+// @Description Get detailed information about a specific agent.
+// @Tags Agents
+// @Security CookieAuth
+// @Produce json
+// @Param id path string true "Agent ID (UUID)" format(uuid)
+// @Success 200 {object} AgentDetailResponse
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Not found"
+// @Router /agents/{id} [get]
 func (s *Server) handleAgentDetail(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
