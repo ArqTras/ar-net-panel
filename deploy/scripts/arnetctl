@@ -4,6 +4,11 @@ set -euo pipefail
 ARNET_HOME="${ARNET_HOME:-/opt/arnet}"
 [[ $EUID -eq 0 ]] || { echo "Uruchom jako root (sudo arnetctl ...)" >&2; exit 1; }
 [[ -f "$ARNET_HOME/compose.yaml" ]] || { echo "Brak instalacji w $ARNET_HOME" >&2; exit 1; }
+# Eksportuj .env — compose.yaml interpoluje ${ARNET_DOMAIN} itp. także przy config/up.
+set -a
+# shellcheck disable=SC1091
+[[ -f "$ARNET_HOME/.env" ]] && source "$ARNET_HOME/.env"
+set +a
 dc() { docker compose --project-directory "$ARNET_HOME" -f "$ARNET_HOME/compose.yaml" --env-file "$ARNET_HOME/.env" "$@"; }
 
 cmd="${1:-help}"; shift || true

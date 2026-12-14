@@ -288,6 +288,13 @@ chmod 644 "$ARNET_HOME/Caddyfile"
 
 # ---------- 6. image and start ----------
 cd "$ARNET_HOME"
+# Export all vars from .env to the environment — compose.yaml interpolates
+# ${ARNET_DOMAIN}, ${ARNET_ALLOWLIST_CIDRS} etc. also during `docker compose config/up`,
+# while --env-file alone does NOT substitute them for interpolation (only for containers).
+set -a
+# shellcheck disable=SC1091
+source "$ARNET_HOME/.env"
+set +a
 dc() { docker compose --project-directory "$ARNET_HOME" -f "$ARNET_HOME/compose.yaml" --env-file "$ARNET_HOME/.env" "$@"; }
 
 step "Pulling base images (postgres, caddy)"

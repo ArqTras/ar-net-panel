@@ -53,7 +53,7 @@ services:
       ARNET_HEALTH_ALLOWED: "127.0.0.1/32"
       ARNET_BOOTSTRAP_PANEL_CIDRS: ${ARNET_ALLOWLIST_CIDRS:?ustaw ARNET_ALLOWLIST_CIDRS w .env}
       ARNET_BOOTSTRAP_AGENT_CIDRS: ${ARNET_AGENT_ALLOWLIST_CIDRS:-}
-      ARNET_PUBLIC_URL: "https://${ARNET_DOMAIN}"
+      ARNET_PUBLIC_URL: "https://${ARNET_DOMAIN:-localhost}"
       ARNET_DEMO_DATA: ${ARNET_DEMO_DATA:-false}
       # F2 — CA agentów (podpis CSR przy rejestracji / odnowieniu certyfikatu).
       ARNET_AGENT_CA_CERT_FILE: /run/secrets/agent_ca_cert
