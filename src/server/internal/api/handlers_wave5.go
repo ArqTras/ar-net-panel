@@ -58,12 +58,12 @@ func (s *Server) handleMapToolCreate(w http.ResponseWriter, r *http.Request) {
 		SortOrder     int    `json:"sort_order"`
 		TOTPCode      string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		writeErr(w, 400, "bad_name", "name required")
+		s.writeErrI18n(w, r, 400, "bad_name", "validation.name_required", nil)
 		return
 	}
 	kind := strings.ToLower(strings.TrimSpace(req.ToolKind))
@@ -73,7 +73,7 @@ func (s *Server) handleMapToolCreate(w http.ResponseWriter, r *http.Request) {
 	switch kind {
 	case "url", "script", "builtin":
 	default:
-		writeErr(w, 400, "bad_kind", "tool_kind: url|script|builtin")
+		s.writeErrI18n(w, r, 400, "bad_kind", "validation.bad_tool_kind", nil)
 		return
 	}
 	if req.SortOrder == 0 {
@@ -99,13 +99,13 @@ func (s *Server) handleMapToolCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMapToolDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono narzędzia.")
+		s.writeErrI18n(w, r, 404, "not_found", "validation.tool_not_found", nil)
 		return
 	}
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -163,12 +163,12 @@ func (s *Server) handleReportSpaceCreate(w http.ResponseWriter, r *http.Request)
 		Description string `json:"description"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		writeErr(w, 400, "bad_name", "name required")
+		s.writeErrI18n(w, r, 400, "bad_name", "validation.name_required", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -211,7 +211,7 @@ func (s *Server) handleReportEnsureDefaults(w http.ResponseWriter, r *http.Reque
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	// Favorites are user-owned; spaces need operator+. Soft reauth when TOTP provided.
 	if strings.TrimSpace(req.TOTPCode) != "" && !s.reauth(w, r, req.TOTPCode) {
 		return
@@ -304,7 +304,7 @@ func (s *Server) handleReportSpaceDelete(w http.ResponseWriter, r *http.Request)
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -335,7 +335,7 @@ func (s *Server) handleAgentProcessList(w http.ResponseWriter, r *http.Request) 
 		NameContains string `json:"name_contains"`
 		TOTPCode     string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -343,7 +343,7 @@ func (s *Server) handleAgentProcessList(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	payload := map[string]any{}
@@ -373,11 +373,11 @@ func (s *Server) handleAgentProcessKill(w http.ResponseWriter, r *http.Request) 
 		PID      int    `json:"pid"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if req.PID <= 0 {
-		writeErr(w, 400, "bad_pid", "pid required")
+		s.writeErrI18n(w, r, 400, "bad_pid", "validation.pid_required", nil)
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -385,7 +385,7 @@ func (s *Server) handleAgentProcessKill(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	uid := current(r).User.ID

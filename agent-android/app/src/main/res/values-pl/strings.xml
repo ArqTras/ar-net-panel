@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App Name -->
+    <string name="app_name">Ar-Net Agent Mobilny</string>
+
+    <!-- Device Admin -->
+    <string name="device_admin_description">Pozwala na zdalne blokowanie i reset do ustawień fabrycznych urządzenia z panelu Ar-Net.</string>
+
+    <!-- Heartbeat Notification -->
+    <string name="heartbeat_notification_title">Agent mobilny aktywny</string>
+    <string name="heartbeat_notification_text">MDM heartbeat działa w tle</string>
+
+    <!-- Wipe Confirmation -->
+    <string name="wipe_confirm_title">Potwierdź wyczyszczenie</string>
+    <string name="wipe_confirm_message">Panel wysłał polecenie WIPE. Potwierdź, aby wykonać reset do ustawień fabrycznych (wymaga uprawnień administratora urządzenia).</string>
+    <string name="wipe_confirm_ok">Wyczyszcz</string>
+    <string name="wipe_confirm_cancel">Anuluj</string>
+
+    <!-- Enrollment -->
+    <string name="enrollment_title">Rejestracja urządzenia</string>
+    <string name="enrollment_server_url">Adres panelu (https://host:9443)</string>
+    <string name="enrollment_token">Token rejestracji</string>
+    <string name="enrollment_button">Zarejestruj</string>
+    <string name="enrollment_success">Urządzenie zarejestrowano pomyślnie</string>
+    <string name="enrollment_failed">Rejestracja nie powiodła się: %1$s</string>
+    <string name="enrollment_invalid_url">Nieprawidłowy adres panelu</string>
+    <string name="enrollment_invalid_token">Nieprawidłowy token rejestracji</string>
+    <string name="enrollment_network_error">Błąd sieci: %1$s</string>
+    <string name="enrollment_server_error">Błąd serwera: %1$s</string>
+
+    <!-- Permissions -->
+    <string name="permission_title">Wymagane uprawnienia</string>
+    <string name="permission_device_admin">Administrator urządzenia</string>
+    <string name="permission_device_admin_desc">Wymagane do zdalnego blokowania i resetu fabrycznego</string>
+    <string name="permission_location">Lokalizacja</string>
+    <string name="permission_location_desc">Wymagane do raportowania lokalizacji urządzenia</string>
+    <string name="permission_camera">Kamera</string>
+    <string name="permission_camera_desc">Wymagane do zdjęć z kamery przedniej/tylnej</string>
+    <string name="permission_storage">Pamięć</string>
+    <string name="permission_storage_desc">Wymagane do odczytu/zapisu plików podczas audytu</string>
+    <string name="permission_usage_stats">Statystyki użycia</string>
+    <string name="permission_usage_stats_desc">Wymagane do monitorowania użycia aplikacji</string>
+    <string name="permission_notification">Powiadomienia</string>
+    <string name="permission_notification_desc">Wymagane do alertów i statusu agenta</string>
+    <string name="permission_foreground_service">Usługa na pierwszym planie</string>
+    <string name="permission_foreground_service_desc">Wymagane do ciągłego heartbeat w tle</string>
+    <string name="permission_grant">Przyznaj</string>
+    <string name="permission_deny">Odmów</string>
+    <string name="permission_open_settings">Otwórz ustawienia</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ustawienia agenta</string>
+    <string name="settings_server_url">Adres panelu</string>
+    <string name="settings_server_url_summary">Adres Ar-Net Panel (https://host:9443)</string>
+    <string name="settings_token">Token rejestracji</string>
+    <string name="settings_token_summary">Token do rejestracji urządzenia</string>
+    <string name="settings_server_pin">Pin serwera (SHA-256)</string>
+    <string name="settings_server_pin_summary">Opcjonalny pin certyfikatu serwera</string>
+    <string name="settings_heartbeat_interval">Interwał heartbeat (sekundy)</string>
+    <string name="settings_heartbeat_interval_summary">Jak często agent wysyła heartbeat (domyślnie 60s)</string>
+    <string name="settings_log_level">Poziom logów</string>
+    <string name="settings_log_level_summary">DEBUG, INFO, WARN, ERROR</string>
+    <string name="settings_use_tpm">Użyj TPM / klucza sprzętowego</string>
+    <string name="settings_use_tpm_summary">Bezpieczne klucze w sprzęcie (zalecane)</string>
+    <string name="settings_force_update">Wymuś aktualizację</string>
+    <string name="settings_force_update_summary">Sprawdź i zainstaluj aktualizacje teraz</string>
+    <string name="settings_unregister">Wyrejestruj urządzenie</string>
+    <string name="settings_unregister_summary">Usuń to urządzenie z Ar-Net Panel</string>
+    <string name="settings_about">O aplikacji</string>
+    <string name="settings_version">Wersja</string>
+    <string name="settings_build_number">Numer kompilacji</string>
+
+    <!-- Status -->
+    <string name="status_connected">Połączony</string>
+    <string name="status_disconnected">Rozłączony</string>
+    <string name="status_connecting">Łączenie…</string>
+    <string name="status_error">Błąd: %1$s</string>
+    <string name="status_last_heartbeat">Ostatni heartbeat: %1$s</string>
+    <string name="status_device_id">ID urządzenia: %1$s</string>
+    <string name="status_tenant">Tenant: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_generic">Wystąpił błąd: %1$s</string>
+    <string name="error_network">Brak połączenia sieciowego</string>
+    <string name="error_tls">Błąd TLS: %1$s</string>
+    <string name="error_certificate">Błąd certyfikatu: %1$s</string>
+    <string name="error_permission_denied">Odmowa uprawnienia: %1$s</string>
+    <string name="error_server_unreachable">Nie można połączyć się z panelem</string>
+    <string name="error_invalid_response">Nieprawidłowa odpowiedź serwera</string>
+    <string name="error_token_expired">Token wygasł lub jest nieprawidłowy</string>
+    <string name="error_device_not_enrolled">Urządzenie niezarejestrowane</string>
+
+    <!-- Actions -->
+    <string name="action_retry">Spróbuj ponownie</string>
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Anuluj</string>
+    <string name="action_continue">Kontynuuj</string>
+    <string name="action_settings">Ustawienia</string>
+    <string name="action_refresh">Odśwież</string>
+    <string name="action_copy">Kopiuj</string>
+    <string name="action_share">Udostępnij</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_heartbeat">Heartbeat agenta</string>
+    <string name="notification_channel_heartbeat_desc">Powiadomienia o statusie agenta w tle</string>
+    <string name="notification_channel_alerts">Ar-Net Alerty</string>
+    <string name="notification_channel_alerts_desc">Ważne powiadomienia z Ar-Net Panel</string>
+    <string name="notification_channel_commands">Polecenia zdalne</string>
+    <string name="notification_channel_commands_desc">Polecenia wysłane z panelu (wipe, lock, itp.)</string>
+
+    <!-- Remote Commands -->
+    <string name="command_wipe_title">Polecenie WIPE</string>
+    <string name="command_wipe_message">Otrzymano polecenie wyczyszczenia urządzenia</string>
+    <string name="command_lock_title">Blokada urządzenia</string>
+    <string name="command_lock_message">Urządzenie zostało zdalnie zablokowane</string>
+    <string name="command_location_title">Lokalizacja</string>
+    <string name="command_location_message">Wysłano zapytanie o lokalizację urządzenia</string>
+    <string name="command_screenshot_title">Zrzut ekranu</string>
+    <string name="command_screenshot_message">Żądano zrzutu ekranu</string>
+    <string name="command_app_list_title">Lista aplikacji</string>
+    <string name="command_app_list_message">Żądano listy zainstalowanych aplikacji</string>
+
+    <!-- UI Labels -->
+    <string name="label_server_url">Adres serwera</string>
+    <string name="label_enrollment_token">Token rejestracji</string>
+    <string name="label_server_pin">Pin serwera</string>
+    <string name="label_device_id">ID urządzenia</string>
+    <string name="label_tenant">Tenant</string>
+    <string name="label_last_seen">Ostatnio widziany</string>
+    <string name="label_status">Status</string>
+    <string name="label_version">Wersja</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_confirm_unregister_title">Wyrejestrować urządzenie?</string>
+    <string name="dialog_confirm_unregister_message">To usunie urządzenie z Ar-Net Panel i wyczyści dane lokalne. Czy na pewno chcesz kontynuować?</string>
+    <string name="dialog_confirm_wipe_title">Wyczyszczyć urządzenie?</string>
+    <string name="dialog_confirm_wipe_message">To wykona reset do ustawień fabrycznych urządzenia. Wszystkie dane zostaną utracone. Operacja nie może zostać cofnięta.</string>
+    <string name="dialog_permission_required_title">Wymagane uprawnienie</string>
+    <string name="dialog_permission_required_message">Aplikacja wymaga uprawnienia %1$s do poprawnego działania. Otworzyć ustawienia?</string>
+
+    <!-- Toast Messages -->
+    <string name="toast_enrolled">Zarejestrowano pomyślnie</string>
+    <string name="toast_unenrolled">Wyrejestrowano</string>
+    <string name="toast_heartbeat_sent">Wysłano heartbeat</string>
+    <string name="toast_heartbeat_failed">Heartbeat nie powiódł się</string>
+    <string name="toast_permission_granted">Przyznano uprawnienie</string>
+    <string name="toast_permission_denied">Odmówiono uprawnienia</string>
+    <string name="toast_update_available">Dostępna aktualizacja</string>
+    <string name="toast_update_downloading">Pobieram aktualizację…</string>
+    <string name="toast_update_installed">Aktualizacja zainstalowana</string>
+    <string name="toast_update_failed">Aktualizacja nie powiodła się</string>
+    <string name="toast_copied">Skopiowano do schowka</string>
+    <string name="toast_network_error">Błąd sieci</string>
+
+    <!-- Accessibility -->
+    <string name="a11y_enroll_button">Przycisk rejestracji urządzenia</string>
+    <string name="a11y_settings">Ustawienia agenta</string>
+    <string name="a11y_status_connected">Status: połączony</string>
+    <string name="a11y_status_disconnected">Status: rozłączony</string>
+    <string name="a11y_permission_switch">Przełącznik uprawnienia dla %1$s</string>
+
+    <!-- Debug / Developer -->
+    <string name="debug_title">Debug / Deweloper</string>
+    <string name="debug_dump_logs">Eksportuj logi</string>
+    <string name="debug_dump_config">Eksportuj konfigurację</string>
+    <string name="debug_test_notification">Testowe powiadomienie</string>
+    <string name="debug_force_heartbeat">Wymuś heartbeat</string>
+    <string name="debug_clear_data">Wyczyść dane aplikacji</string>
+</resources>

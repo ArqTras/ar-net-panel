@@ -41,7 +41,7 @@ func (s *Server) handleAssetQR(w http.ResponseWriter, r *http.Request) {
 	assetID := chi.URLParam(r, "id")
 	tag, name, _, _, _, _, _, ok := s.loadAssetLabel(r, assetID)
 	if !ok {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	if tag == "" {
@@ -108,7 +108,7 @@ func (s *Server) handleAssetBarcode(w http.ResponseWriter, r *http.Request) {
 	assetID := chi.URLParam(r, "id")
 	tag, name, _, _, _, _, _, ok := s.loadAssetLabel(r, assetID)
 	if !ok {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	if tag == "" {
@@ -124,7 +124,7 @@ func (s *Server) handleAssetProtocolPDF(w http.ResponseWriter, r *http.Request) 
 	assetID := chi.URLParam(r, "id")
 	tag, name, serial, owner, location, category, meta, ok := s.loadAssetLabel(r, assetID)
 	if !ok {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	handed := ""

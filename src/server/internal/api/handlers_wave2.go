@@ -27,7 +27,7 @@ var assetRelationTypes = map[string]bool{
 func (s *Server) handleHDTicketAssetsList(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -35,7 +35,7 @@ func (s *Server) handleHDTicketAssetsList(w http.ResponseWriter, r *http.Request
 	_ = s.Store.DB.QueryRow(r.Context(), `
 		SELECT true FROM hd_tickets WHERE id=$1::uuid AND ($2='' OR tenant_id=$2::uuid)`, ticketID, tid).Scan(&ok)
 	if !ok {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	rows, err := s.Store.DB.Query(r.Context(), `
@@ -68,19 +68,19 @@ func (s *Server) handleHDTicketAssetsList(w http.ResponseWriter, r *http.Request
 func (s *Server) handleHDTicketAssetLink(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	var req struct {
 		AssetID string `json:"asset_id"`
 		Note    string `json:"note"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	assetID := strings.TrimSpace(req.AssetID)
 	if !reUUID.MatchString(assetID) {
-		writeErr(w, 400, "bad_asset", "Nieprawidłowy identyfikator zasobu.")
+		s.writeErrI18n(w, r, 400, "bad_asset", "assets.bad_asset", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -122,7 +122,7 @@ func (s *Server) handleHDTicketAssetUnlink(w http.ResponseWriter, r *http.Reques
 	ticketID := chi.URLParam(r, "id")
 	assetID := chi.URLParam(r, "assetID")
 	if !reUUID.MatchString(ticketID) || !reUUID.MatchString(assetID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -191,14 +191,14 @@ func (s *Server) handleMyAssets(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAssetPatchOwner(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	var req struct {
 		OwnerUserID *string `json:"owner_user_id"`
 		Owner       *string `json:"owner"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -238,7 +238,7 @@ func (s *Server) handleAssetPatchOwner(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAssetDuplicate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -267,7 +267,7 @@ func (s *Server) handleAssetDuplicateBulk(w http.ResponseWriter, r *http.Request
 		IDs      []string `json:"ids"`
 		TOTPCode string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if len(req.IDs) == 0 {
@@ -275,7 +275,7 @@ func (s *Server) handleAssetDuplicateBulk(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if len(req.IDs) > 50 {
-		writeErr(w, 400, "too_many", "max 50 zasobów naraz")
+		s.writeErrI18n(w, r, 400, "too_many", "helpdesk.too_many_assets", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -318,7 +318,7 @@ func (s *Server) handleAssetDuplicateBulk(w http.ResponseWriter, r *http.Request
 func (s *Server) handleAssetRelationsList(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -326,7 +326,7 @@ func (s *Server) handleAssetRelationsList(w http.ResponseWriter, r *http.Request
 	_ = s.Store.DB.QueryRow(r.Context(), `
 		SELECT true FROM assets WHERE id=$1::uuid AND ($2='' OR tenant_id=$2::uuid)`, id, tid).Scan(&ok)
 	if !ok {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	rows, err := s.Store.DB.Query(r.Context(), `
@@ -370,7 +370,7 @@ func (s *Server) handleAssetRelationsList(w http.ResponseWriter, r *http.Request
 func (s *Server) handleAssetRelationCreate(w http.ResponseWriter, r *http.Request) {
 	fromID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(fromID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	var req struct {
@@ -380,12 +380,12 @@ func (s *Server) handleAssetRelationCreate(w http.ResponseWriter, r *http.Reques
 		ToLicenseID  string `json:"to_license_id"`
 		Label        string `json:"label"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	rtype := strings.TrimSpace(req.RelationType)
 	if !assetRelationTypes[rtype] {
-		writeErr(w, 400, "bad_type", "Nieobsługiwany typ relacji.")
+		s.writeErrI18n(w, r, 400, "bad_type", "helpdesk.bad_relation_type", nil)
 		return
 	}
 	toAsset := strings.TrimSpace(req.ToAssetID)
@@ -396,19 +396,19 @@ func (s *Server) handleAssetRelationCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if toAsset != "" && !reUUID.MatchString(toAsset) {
-		writeErr(w, 400, "bad_asset", "Nieprawidłowy identyfikator zasobu docelowego.")
+		s.writeErrI18n(w, r, 400, "bad_asset", "assets.bad_target_asset", nil)
 		return
 	}
 	if toUser != "" && !reUUID.MatchString(toUser) {
-		writeErr(w, 400, "bad_user", "Nieprawidłowy identyfikator użytkownika.")
+		s.writeErrI18n(w, r, 400, "bad_user", "helpdesk.bad_user", nil)
 		return
 	}
 	if toLic != "" && !reUUID.MatchString(toLic) {
-		writeErr(w, 400, "bad_license", "Nieprawidłowy identyfikator licencji.")
+		s.writeErrI18n(w, r, 400, "bad_license", "helpdesk.bad_license", nil)
 		return
 	}
 	if toAsset != "" && toAsset == fromID {
-		writeErr(w, 400, "self_relation", "Nie można powiązać zasobu z samym sobą.")
+		s.writeErrI18n(w, r, 400, "self_relation", "assets.self_relation", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -458,7 +458,7 @@ func (s *Server) handleAssetRelationDelete(w http.ResponseWriter, r *http.Reques
 	fromID := chi.URLParam(r, "id")
 	relID := chi.URLParam(r, "relID")
 	if !reUUID.MatchString(fromID) || !reUUID.MatchString(relID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -489,7 +489,7 @@ func (s *Server) handleAssetRelationGraph(w http.ResponseWriter, r *http.Request
 	tid, _ := requestScope(r)
 	root := strings.TrimSpace(r.URL.Query().Get("root"))
 	if root != "" && !reUUID.MatchString(root) {
-		writeErr(w, 400, "bad_root", "Nieprawidłowy identyfikator zasobu źródłowego.")
+		s.writeErrI18n(w, r, 400, "bad_root", "helpdesk.bad_source_asset", nil)
 		return
 	}
 	depth := 2
@@ -595,7 +595,7 @@ func (s *Server) handleAssetRelationGraph(w http.ResponseWriter, r *http.Request
 				SELECT COALESCE(name,''), COALESCE(tag,''), COALESCE(category,'')
 				FROM assets WHERE id=$1::uuid AND ($2='' OR tenant_id=$2::uuid)`, root, tid).Scan(&name, &tag, &cat)
 			if name == "" && tag == "" && cat == "" {
-				writeErr(w, 404, "not_found", "Nie znaleziono zasobu źródłowego.")
+				s.writeErrI18n(w, r, 404, "not_found", "helpdesk.source_asset_not_found", nil)
 				return
 			}
 			addNode("asset", root, name, tag, cat)
@@ -690,7 +690,7 @@ func (s *Server) handleWhistleblowerPublicSubmit(w http.ResponseWriter, r *http.
 		Category     string `json:"category"`
 		ContactEmail string `json:"contact_email"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	subject := cleanText(req.Subject, 255)
@@ -700,7 +700,7 @@ func (s *Server) handleWhistleblowerPublicSubmit(w http.ResponseWriter, r *http.
 	}
 	body := trunc(strings.TrimSpace(req.Body), 20000)
 	if body == "" {
-		writeErr(w, 400, "bad_body", "Treść zgłoszenia jest wymagana.")
+		s.writeErrI18n(w, r, 400, "bad_body", "helpdesk.body_required", nil)
 		return
 	}
 	slug := strings.TrimSpace(req.Slug)
@@ -777,7 +777,7 @@ func (s *Server) handleWhistleblowerReportsList(w http.ResponseWriter, r *http.R
 func (s *Server) handleWhistleblowerReportGet(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -802,13 +802,13 @@ func (s *Server) handleWhistleblowerReportGet(w http.ResponseWriter, r *http.Req
 func (s *Server) handleWhistleblowerReportPatch(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	var req struct {
 		Status string `json:"status"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	st := strings.TrimSpace(req.Status)
@@ -868,7 +868,7 @@ func (s *Server) handleWhistleblowerPolicyPut(w http.ResponseWriter, r *http.Req
 		Enabled    *bool  `json:"enabled"`
 		RequireAck *bool  `json:"require_ack"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)

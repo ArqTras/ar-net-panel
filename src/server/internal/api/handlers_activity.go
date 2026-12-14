@@ -699,7 +699,7 @@ func (s *Server) handleActivityPolicyGet(w http.ResponseWriter, r *http.Request)
 		tid = strings.TrimSpace(r.URL.Query().Get("tenant_id"))
 	}
 	if tid == "" {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	var work, apps, sites, prints, bw, shots, emails, blockApps, blockSites, digest, tcpip, uiaTab bool
@@ -773,7 +773,7 @@ func (s *Server) handleActivityPolicyPut(w http.ResponseWriter, r *http.Request)
 		BusinessHours         json.RawMessage `json:"business_hours"`
 		TOTPCode              string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -784,7 +784,7 @@ func (s *Server) handleActivityPolicyPut(w http.ResponseWriter, r *http.Request)
 		req.TenantID = tid
 	}
 	if req.TenantID == "" {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	pick := func(p *bool, def bool) bool {
@@ -906,7 +906,7 @@ func (s *Server) handleActivityCollect(w http.ResponseWriter, r *http.Request) {
 		TenantID string `json:"tenant_id"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {

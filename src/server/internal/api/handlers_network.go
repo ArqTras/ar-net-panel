@@ -93,7 +93,7 @@ func (s *Server) handleNetworkSiteCreate(w http.ResponseWriter, r *http.Request)
 		BranchID     string   `json:"branch_id"`
 		TOTPCode     string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -154,7 +154,7 @@ func (s *Server) handleNetworkSiteUpdate(w http.ResponseWriter, r *http.Request)
 		Enabled      *bool    `json:"enabled"`
 		TOTPCode     string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(siteID) {
@@ -226,7 +226,7 @@ func (s *Server) handleNetworkSiteDelete(w http.ResponseWriter, r *http.Request)
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !reUUID.MatchString(siteID) {
 		writeErr(w, 404, "not_found", "Nie znaleziono lokalizacji.")
 		return
@@ -480,7 +480,7 @@ func (s *Server) handleNetworkProbeRun(w http.ResponseWriter, r *http.Request) {
 		ProbeAgentID string `json:"probe_agent_id"` // "" / "panel" = this server; UUID = agent on remote LAN
 		Persist      *bool  `json:"persist"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(siteID) {
@@ -880,7 +880,7 @@ func (s *Server) handleNetworkDeviceCreate(w http.ResponseWriter, r *http.Reques
 		IsRouter   *bool  `json:"is_router"`
 		TOTPCode   string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(req.SiteID) || req.IP == "" {
@@ -950,7 +950,7 @@ func (s *Server) handleNetworkDeviceDelete(w http.ResponseWriter, r *http.Reques
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !reUUID.MatchString(id) {
 		writeErr(w, 404, "not_found", "Nie znaleziono urządzenia.")
 		return
@@ -986,7 +986,7 @@ func (s *Server) handleNetworkMapPut(w http.ResponseWriter, r *http.Request) {
 		Nodes    json.RawMessage `json:"nodes"`
 		TOTPCode string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(siteID) {

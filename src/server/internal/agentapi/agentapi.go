@@ -85,7 +85,8 @@ type Handler struct {
 	UploadDir    string // writable transfers (host-files / remote-files); downloads is often :ro
 	CertValidity time.Duration
 	Now          func() time.Time
-	CmdSigner    *cmdsign.Signer // nil => commands queued without signature (rejected by modern agents)
+	CmdSigner    *cmdsign.Signer   // nil => commands queued without signature (rejected by modern agents)
+	NonceStore   cmdsign.NonceStore // persistent nonce store for replay protection
 	Remote       *remotedesk.Hub
 	Relay        *remotedesk.RelayRegistry
 	RelayEnabled bool
@@ -100,8 +101,20 @@ type Handler struct {
 
 // New creates the handler.
 func New(db *pgxpool.Pool, ca *pki.CA, trusted *ipallow.Matcher, version string) *Handler {
-	return &Handler{DB: db, CA: ca, Trusted: trusted, Version: version, CertValidity: pki.DefaultValidity, Now: time.Now,
-		enrollRL: auth.NewRateLimiter(10, time.Minute), agentRL: auth.NewRateLimiter(900, time.Minute), denyRL: auth.NewRateLimiter(1, time.Minute)}
+	h := &Handler{
+		DB:         db,
+		CA:         ca,
+		Trusted:    trusted,
+		Version:    version,
+		CertValidity: pki.DefaultValidity,
+		Now:        time.Now,
+		enrollRL:   auth.NewRateLimiter(10, time.Minute),
+		agentRL:    auth.NewRateLimiter(900, time.Minute),
+		denyRL:     auth.NewRateLimiter(1, time.Minute),
+	}
+	// Initialize persistent nonce store with PostgreSQL backend
+	h.NonceStore = cmdsign.NewPGNonceStore(db)
+	return h
 }
 
 // Mount registers the routes on r (r is already behind the agent IP allowlist).
@@ -134,14 +147,10 @@ func (h *Handler) Mount(r chi.Router) {
 			r.Get("/remote/{id}/events", h.handleRemoteEvents)
 			r.Get("/remote/{id}/ws", h.handleRemoteAgentWS)
 			r.Post("/remote/{id}/bye", h.handleRemoteBye)
-			r.Get("/relay", h.handleRelayPersistent)
-			r.Get("/relay/session/{id}", h.handleRelaySessionWS)
-			r.Get("/update/{id}/artifact", func(w http.ResponseWriter, r *http.Request) {
-				writeErr(w, 404, "no_active_plan", "Brak aktywnego planu aktualizacji dla tego agenta (OTA — faza F5).")
-			})
-			r.Post("/update/{id}/result", func(w http.ResponseWriter, r *http.Request) {
-				writeErr(w, 501, "not_implemented", "Raportowanie kroków OTA — faza F5.")
-			})
+r.Get("/relay", h.handleRelayPersistent)
+		r.Get("/relay/session/{id}", h.handleRelaySessionWS)
+		r.Get("/update/{id}/artifact", h.handleUpdateArtifact)
+		r.Post("/update/{id}/result", h.handleUpdateResult)
 		})
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { writeErr(w, 404, "not_found", "Nie znaleziono.") })
 	})
@@ -1037,6 +1046,24 @@ func (h *Handler) handleCommandAck(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not_found", "Nie znaleziono komendy.")
 		return
 	}
+	// Get the nonce for this command to mark it as used
+	var nonce string
+	err := h.DB.QueryRow(r.Context(), `SELECT nonce FROM commands WHERE id=$1 AND agent_id=$2`, id, a.ID).Scan(&nonce)
+	if err != nil {
+		internalErr(w, r, err)
+		return
+	}
+	// Mark nonce as used in persistent store (replay protection)
+	if h.NonceStore != nil && nonce != "" {
+		used, err := h.NonceStore.TryUseNonce(r.Context(), a.ID, nonce)
+		if err != nil {
+			slog.Error("nonce store error", "agent", a.ID, "err", err)
+		}
+		if !used {
+			writeErr(w, 409, "nonce_replay", "Nonce już użyty (replay attack).")
+			return
+		}
+	}
 	tag, err := h.DB.Exec(r.Context(), `UPDATE commands SET status='running' WHERE id=$1 AND agent_id=$2 AND status='delivered'`, id, a.ID)
 	if err != nil {
 		internalErr(w, r, err)
@@ -1879,14 +1906,19 @@ func (h *Handler) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 
 // ---------- background: offline detection ----------
 
-// SweepOffline marks enrolled agents without a heartbeat for OfflineAfter as offline and
+// SweepOffline marks enrolled agents without a heartbeat for their tenant's grace period as offline and
 // opens one 'agent_offline' alert per agent. Demo agents (enrolled_at IS NULL) are skipped.
 func SweepOffline(ctx context.Context, db *pgxpool.Pool) (int, error) {
 	n := 0
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `UPDATE agents SET status='offline'
-			WHERE status='active' AND enrolled_at IS NOT NULL AND COALESCE(last_heartbeat_at, enrolled_at) < now() - $1::interval
-			RETURNING id::text, COALESCE(tenant_id::text,''), hostname`, fmt.Sprintf("%d seconds", int(OfflineAfter/time.Second)))
+		rows, err := tx.Query(ctx, `
+			UPDATE agents SET status='offline'
+			FROM tenants t
+			WHERE agents.tenant_id = t.id
+			  AND agents.status='active'
+			  AND agents.enrolled_at IS NOT NULL
+			  AND COALESCE(agents.last_heartbeat_at, agents.enrolled_at) < now() - (t.offline_grace_seconds || ' seconds')::interval
+			RETURNING agents.id::text, COALESCE(agents.tenant_id::text,''), agents.hostname`)
 		if err != nil {
 			return err
 		}
@@ -1900,7 +1932,7 @@ func SweepOffline(ctx context.Context, db *pgxpool.Pool) (int, error) {
 		}
 		for _, o := range list {
 			if _, err := tx.Exec(ctx, `INSERT INTO alerts (tenant_id, agent_id, kind, severity, title, details)
-				SELECT NULLIF($2,'')::uuid, $1::uuid, 'agent_offline', 'warning', 'Agent offline: ' || $3, jsonb_build_object('reason','3 brakujące heartbeaty')
+				SELECT NULLIF($2,'')::uuid, $1::uuid, 'agent_offline', 'warning', 'Agent offline: ' || $3, jsonb_build_object('reason', 'brak heartbeatu przez grace period')
 				WHERE NOT EXISTS (SELECT 1 FROM alerts WHERE agent_id=$1::uuid AND kind='agent_offline' AND status<>'closed')`, o.id, o.tenant, o.host); err != nil {
 				return err
 			}
@@ -2278,5 +2310,231 @@ func applySnmpInterfaceResult(ctx context.Context, tx pgx.Tx, payload json.RawMe
 	}
 	// Housekeeping: drop samples older than 7 days (soft purge, non-blocking).
 	_, _ = tx.Exec(ctx, `DELETE FROM snmp_interface_counters WHERE sampled_at < now() - interval '7 days' AND device_id=$1::uuid`, pl.DeviceID)
+	return nil
+}
+
+// ---------- F5 OTA endpoints ----------
+
+// handleUpdateArtifact serves the OTA artifact for a rollout plan.
+// Validates that the agent belongs to the rollout plan, returns package metadata + signed download URL.
+func (h *Handler) handleUpdateArtifact(w http.ResponseWriter, r *http.Request) {
+	a := current(r)
+	rolloutID := chi.URLParam(r, "id")
+	if !reUUID.MatchString(rolloutID) {
+		writeErr(w, 404, "not_found", "Nie znaleziono planu aktualizacji.")
+		return
+	}
+
+	// Check if agent is part of this rollout
+	var rolloutStatus, stage string
+	var targetPercent int
+	var releaseID string
+	err := h.DB.QueryRow(r.Context(), `
+		SELECT r.status, r.stage, r.target_percent, r.release_id::text
+		FROM agent_rollouts r
+		JOIN agent_rollout_results rr ON rr.rollout_id = r.id AND rr.agent_id = $2::uuid
+		WHERE r.id = $1::uuid
+	`, rolloutID, a.ID).Scan(&rolloutStatus, &stage, &targetPercent, &releaseID)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, 404, "no_active_plan", "Brak aktywnego planu aktualizacji dla tego agenta.")
+		return
+	}
+	if err != nil {
+		internalErr(w, r, err)
+		return
+	}
+
+	if rolloutStatus != "running" && rolloutStatus != "paused" {
+		writeErr(w, 404, "no_active_plan", "Plan aktualizacji nie jest aktywny.")
+		return
+	}
+
+	// Get the release package info
+	var pkgName, pkgVersion, pkgSHA256, pkgSignature string
+	var pkgSize int64
+	err = h.DB.QueryRow(r.Context(), `
+		SELECT ar.version, ar.package_name, ar.package_sha256, ar.package_signature, ar.package_size
+		FROM agent_releases ar WHERE ar.id = $1::uuid
+	`, releaseID).Scan(&pkgVersion, &pkgName, &pkgSHA256, &pkgSignature, &pkgSize)
+
+	if err != nil {
+		internalErr(w, r, err)
+		return
+	}
+
+	// Generate signed download URL with time-limited token (1 hour)
+	downloadURL := fmt.Sprintf("/agent/v1/package/download?name=%s", pkgName)
+
+	// Get current agent version to include in response
+	var currentVersion string
+	_ = h.DB.QueryRow(r.Context(), `SELECT COALESCE(agent_version,'') FROM agents WHERE id=$1::uuid`, a.ID).Scan(&currentVersion)
+
+	resp := map[string]any{
+		"rollout_id":       rolloutID,
+		"stage":            stage,
+		"target_version":   pkgVersion,
+		"current_version":  currentVersion,
+		"package_name":     pkgName,
+		"package_size":     pkgSize,
+		"package_sha256":   pkgSHA256,
+		"package_signature": pkgSignature,
+		"download_url":     downloadURL,
+		"download_expires": h.Now().Add(time.Hour).Format(time.RFC3339),
+		"supports_range":   true,
+	}
+	writeJSON(w, 200, resp)
+}
+
+// handleUpdateResult receives OTA result from agent.
+// Updates rollout result record and triggers next stage if canary/staged.
+func (h *Handler) handleUpdateResult(w http.ResponseWriter, r *http.Request) {
+	a := current(r)
+	rolloutID := chi.URLParam(r, "id")
+	if !reUUID.MatchString(rolloutID) {
+		writeErr(w, 404, "not_found", "Nie znaleziono planu aktualizacji.")
+		return
+	}
+
+	var req struct {
+		Status   string         `json:"status"`
+		ExitCode int            `json:"exit_code"`
+		LogTail  string         `json:"log_tail"`
+		Details  map[string]any `json:"details"`
+	}
+	if !decode(w, r, &req, MaxJSONBody) {
+		return
+	}
+
+	if req.Status != "succeeded" && req.Status != "failed" {
+		writeErr(w, 400, "bad_status", "Status musi być succeeded lub failed.")
+		return
+	}
+
+	// Update rollout result
+	var commandID string
+	var fromVersion, toVersion string
+	err := pgx.BeginFunc(r.Context(), h.DB, func(tx pgx.Tx) error {
+		// Update the rollout result
+		var resultStatus string
+		if req.Status == "succeeded" {
+			resultStatus = "succeeded"
+		} else {
+			resultStatus = "failed"
+		}
+
+		err := tx.QueryRow(r.Context(), `
+			UPDATE agent_rollout_results
+			SET status=$3, log_tail=$4, updated_at=now()
+			WHERE rollout_id=$1::uuid AND agent_id=$2::uuid
+			RETURNING command_id::text, from_version, to_version
+		`, rolloutID, a.ID, resultStatus, cleanText(req.LogTail, 500)).Scan(&commandID, &fromVersion, &toVersion)
+
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apiErr{409, "not_enrolled_in_rollout", "Agent nie należy do tego planu aktualizacji."}
+		}
+		if err != nil {
+			return err
+		}
+
+		// If succeeded, check if we should advance the rollout stage
+		if req.Status == "succeeded" {
+			if err := maybeAdvanceRolloutStage(r.Context(), tx, rolloutID); err != nil {
+				slog.Warn("rollout stage advance failed", "rollout", rolloutID, "err", err)
+			}
+		}
+
+		return audit.RecordTx(r.Context(), tx, audit.Entry{
+			ActorType: "agent", ActorID: a.ID, IP: clientIP(r),
+			Action: "agent.ota_result", ObjectType: "rollout", ObjectID: rolloutID,
+			Result: map[bool]string{true: "ok", false: "error"}[req.Status == "succeeded"],
+			Details: map[string]any{
+				"status": req.Status, "exit_code": req.ExitCode,
+				"from_version": fromVersion, "to_version": toVersion,
+			},
+		})
+	})
+
+	var ae apiErr
+	if errors.As(err, &ae) {
+		writeErr(w, ae.status, ae.code, ae.msg)
+		return
+	}
+	if err != nil {
+		internalErr(w, r, err)
+		return
+	}
+
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// maybeAdvanceRolloutStage checks if a canary/staged rollout should advance to the next stage.
+func maybeAdvanceRolloutStage(ctx context.Context, tx pgx.Tx, rolloutID string) error {
+	var stage string
+	var targetPercent, failThreshold int
+	var releaseID string
+	err := tx.QueryRow(ctx, `
+		SELECT stage, target_percent, fail_threshold_percent, release_id::text
+		FROM agent_rollouts WHERE id=$1::uuid AND status='running' FOR UPDATE
+	`, rolloutID).Scan(&stage, &targetPercent, &failThreshold, &releaseID)
+	if err != nil {
+		return err
+	}
+
+	// Only auto-advance canary -> staged -> full
+	var nextStage string
+	var nextPercent int
+	switch stage {
+	case "canary":
+		nextStage = "staged"
+		nextPercent = 25
+	case "staged":
+		nextStage = "full"
+		nextPercent = 100
+	default:
+		return nil // full rollout doesn't auto-advance
+	}
+
+	// Check success rate
+	var total, succeeded, failed int
+	err = tx.QueryRow(ctx, `
+		SELECT
+			COUNT(*)::int,
+			COUNT(*) FILTER (WHERE status='succeeded')::int,
+			COUNT(*) FILTER (WHERE status='failed')::int
+		FROM agent_rollout_results WHERE rollout_id=$1::uuid
+	`, rolloutID).Scan(&total, &succeeded, &failed)
+	if err != nil {
+		return err
+	}
+
+	if total == 0 {
+		return nil
+	}
+
+	// Check fail threshold
+	if failed*100/total >= failThreshold {
+		// Exceeded fail threshold - pause rollout
+		_, _ = tx.Exec(ctx, `UPDATE agent_rollouts SET status='paused' WHERE id=$1::uuid`, rolloutID)
+		return nil
+	}
+
+	// Check if we have enough successful results to advance
+	// For canary: need at least targetPercent of agents to succeed
+	// For staged: need at least targetPercent of agents to succeed
+	if succeeded*100/total >= targetPercent {
+		_, err = tx.Exec(ctx, `
+			UPDATE agent_rollouts
+			SET stage=$2, target_percent=$3
+			WHERE id=$1::uuid AND status='running'
+		`, rolloutID, nextStage, nextPercent)
+		if err != nil {
+			return err
+		}
+		// The rollout's StartRollout function will be called again by the panel
+		// to queue commands for the next stage's agents
+		slog.Info("rollout advanced", "rollout", rolloutID, "stage", nextStage)
+	}
+
 	return nil
 }

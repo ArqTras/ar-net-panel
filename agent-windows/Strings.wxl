@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="en-us" Codepage="1252" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <!-- Ar-Net Agent MSI - English Localization -->
+  
+  <!-- Standard WiX UI strings -->
+  <String Id="WixUIBack" Overridable="yes">Back</String>
+  <String Id="WixUINext" Overridable="yes">Next</String>
+  <String Id="WixUICancel" Overridable="yes">Cancel</String>
+  <String Id="WixUIFinish" Overridable="yes">Finish</String>
+  <String Id="WixUIInstall" Overridable="yes">Install</String>
+  <String Id="WixUIChange" Overridable="yes">Change</String>
+  <String Id="WixUIRemove" Overridable="yes">Remove</String>
+  <String Id="WixUIRepair" Overridable="yes">Repair</String>
+  <String Id="WixUIExit" Overridable="yes">Exit</String>
+  <String Id="WixUIPrint" Overridable="yes">Print</String>
+  <String Id="WixUIBrowse" Overridable="yes">Browse...</String>
+  <String Id="WixUIDiskPrompt" Overridable="yes">Please insert the disk:</String>
+  <String Id="WixUIFileInUseTitle" Overridable="yes">Files in Use</String>
+  <String Id="WixUIFileInUseText" Overridable="yes">The following applications are using files that need to be updated by this setup. Close the applications and click Retry to continue. Click Cancel to exit.</String>
+  <String Id="WixUIFileInUseRetry" Overridable="yes">Retry</String>
+  <String Id="WixUIFileInUseIgnore" Overridable="yes">Ignore</String>
+  <String Id="WixUIErrorTitle" Overridable="yes">Error</String>
+  <String Id="WixUIErrorText" Overridable="yes">An error occurred.</String>
+  <String Id="WixUIFatalErrorTitle" Overridable="yes">Fatal Error</String>
+  <String Id="WixUIFatalErrorText" Overridable="yes">A fatal error occurred during installation.</String>
+  <String Id="WixUIOutOfDiskTitle" Overridable="yes">Out of Disk Space</String>
+  <String Id="WixUIOutOfDiskText" Overridable="yes">Not enough disk space.</String>
+  <String Id="WixUIOutOfNoRbFolderTitle" Overridable="yes">Folder Not Found</String>
+  <String Id="WixUIOutOfNoRbFolderText" Overridable="yes">The folder does not exist.</String>
+  <String Id="WixUIPathNotValidTitle" Overridable="yes">Invalid Path</String>
+  <String Id="WixUIPathNotValidText" Overridable="yes">The path is not valid.</String>
+  <String Id="WixUIRegistryAccessErrorTitle" Overridable="yes">Registry Access Error</String>
+  <String Id="WixUIRegistryAccessErrorText" Overridable="yes">Unable to access the registry.</String>
+  <String Id="WixUISourceNotValidTitle" Overridable="yes">Invalid Source</String>
+  <String Id="WixUISourceNotValidText" Overridable="yes">The source is not valid.</String>
+  <String Id="WixUIUserExitTitle" Overridable="yes">User Exit</String>
+  <String Id="WixUIUserExitText" Overridable="yes">The installation was canceled by the user.</String>
+  <String Id="WixUIAdminRequiredTitle" Overridable="yes">Administrator Required</String>
+  <String Id="WixUIAdminRequiredText" Overridable="yes">Administrator privileges are required to install this application.</String>
+  <String Id="WixUILicenseAgreementTitle" Overridable="yes">License Agreement</String>
+  <String Id="WixUILicenseAgreementText" Overridable="yes">Please read the following license agreement carefully.</String>
+  <String Id="WixUILicenseAgreementAccept" Overridable="yes">I accept the terms in the license agreement</String>
+  <String Id="WixUILicenseAgreementDecline" Overridable="yes">I do not accept the terms in the license agreement</String>
+
+  <!-- Ar-Net Agent Custom Strings -->
+  <String Id="ArNetAgent_ProductName" Overridable="yes">Ar-Net Agent</String>
+  <String Id="ArNetAgent_Manufacturer" Overridable="yes">Ar-Net</String>
+  <String Id="ArNetAgent_Description" Overridable="yes">Ar-Net Control Panel - agent Windows (mTLS outbound :9443)</String>
+  <String Id="ArNetAgent_UpgradeError" Overridable="yes">A newer version of Ar-Net Agent is already installed.</String>
+  <String Id="ArNetAgent_LaunchCondition" Overridable="yes">Provide SERVER_URL=https://HOST:9443 and LICENSE_KEY=AR-… (or legacy ENROLL_TOKEN) on first install, or run MSI without /qn.</String>
+  <String Id="ArNetAgent_ServiceDescription" Overridable="yes">Ar-Net Control Panel — agent {0} (heartbeat, inventory; outbound mTLS connections only :9443).</String>
+  <String Id="ArNetAgent_CloseApp" Overridable="yes">Ar-Net Agent Tray is running. Please close it to continue installation.</String>
+
+  <!-- Agent Configuration Dialog -->
+  <String Id="ArNetAgent_ConfigDialog_Title" Overridable="yes">Ar-Net Agent - Configuration</String>
+  <String Id="ArNetAgent_Welcome_Title" Overridable="yes">Connect to Ar-Net Panel</String>
+  <String Id="ArNetAgent_Welcome_Description" Overridable="yes">Enter panel URL and client LICENSE_KEY (AR-...) from Panel - About / Clients.</String>
+  <String Id="ArNetAgent_Label_ServerUrl" Overridable="yes">Panel URL (https://HOST:9443):</String>
+  <String Id="ArNetAgent_Label_LicenseKey" Overridable="yes">Product license key (AR-XXXXX-...):</String>
+  <String Id="ArNetAgent_Label_EnrollToken" Overridable="yes">Legacy enroll token (optional):</String>
+  <String Id="ArNetAgent_Label_ServerPin" Overridable="yes">Server pin SHA-256 (optional):</String>
+  <String Id="ArNetAgent_Label_UseTpm" Overridable="yes">Use TPM / non-exportable key (recommended)</String>
+  <String Id="ArNetAgent_ErrorDialog_Title" Overridable="yes">Ar-Net Agent</String>
+  <String Id="ArNetAgent_ErrorDialog_Message" Overridable="yes">Enter panel URL (https://HOST:9443) and LICENSE_KEY AR-... (or legacy enroll token). Not required for upgrade.</String>
+  <String Id="ArNetAgent_ErrorDialog_OK" Overridable="yes">OK</String>
+</WixLocalization>

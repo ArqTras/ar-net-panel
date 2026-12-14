@@ -132,7 +132,7 @@ func (s *Server) handleHDTicketCreate(w http.ResponseWriter, r *http.Request) {
 		CategoryID     string `json:"category_id"`
 		AgentID        string `json:"agent_id"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -226,7 +226,7 @@ func (s *Server) handleHDTicketCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDTicketGet(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 
@@ -325,7 +325,7 @@ func (s *Server) handleHDTicketGet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDTicketPatch(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	var req struct {
@@ -337,7 +337,7 @@ func (s *Server) handleHDTicketPatch(w http.ResponseWriter, r *http.Request) {
 		Comment        string  `json:"comment"`
 		TimeSpentMin   *int    `json:"time_spent_min"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -548,7 +548,7 @@ func (s *Server) handleHDSLACreate(w http.ResponseWriter, r *http.Request) {
 		ResolveMinutes int             `json:"resolve_minutes"`
 		BusinessHours  json.RawMessage `json:"business_hours"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -613,7 +613,7 @@ func (s *Server) handleHDSLAPatch(w http.ResponseWriter, r *http.Request) {
 		ResolveMinutes *int            `json:"resolve_minutes"`
 		BusinessHours  json.RawMessage `json:"business_hours"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -744,7 +744,7 @@ func (s *Server) handleHDKBList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDKBGet(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono artykułu.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.kb_not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -784,7 +784,7 @@ func (s *Server) handleHDKBCreate(w http.ResponseWriter, r *http.Request) {
 		Published  bool     `json:"published"`
 		CategoryID string   `json:"category_id"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -836,7 +836,7 @@ func (s *Server) handleHDKBCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDKBPatch(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono artykułu.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.kb_not_found", nil)
 		return
 	}
 	var req struct {
@@ -846,7 +846,7 @@ func (s *Server) handleHDKBPatch(w http.ResponseWriter, r *http.Request) {
 		Published  *bool    `json:"published"`
 		CategoryID *string  `json:"category_id"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -910,7 +910,7 @@ func (s *Server) handleHDKBPatch(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDKBDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono artykułu.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.kb_not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -942,7 +942,7 @@ func (s *Server) handleHDBroadcastCreate(w http.ResponseWriter, r *http.Request)
 		Message    string `json:"message"`
 		RequireAck bool   `json:"require_ack"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -1056,14 +1056,14 @@ func (s *Server) handleHDBroadcastList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDBroadcastAck(w http.ResponseWriter, r *http.Request) {
 	bcastID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(bcastID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono komunikatu.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.message_not_found", nil)
 		return
 	}
 	var req struct {
 		AgentID        string `json:"agent_id"`
 		WindowsAccount string `json:"windows_account"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -1154,7 +1154,7 @@ func (s *Server) handleHDChatCreate(w http.ResponseWriter, r *http.Request) {
 		TenantID string `json:"tenant_id"`
 		Subject  string `json:"subject"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -1246,7 +1246,7 @@ func (s *Server) handleHDChatPost(w http.ResponseWriter, r *http.Request) {
 		Body       string `json:"body"`
 		AuthorRole string `json:"author_role"` // "user" or "agent"
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -1322,7 +1322,7 @@ func itoa(n int) string {
 func (s *Server) handleHDTicketAttachmentList(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -1355,7 +1355,7 @@ func (s *Server) handleHDTicketAttachmentList(w http.ResponseWriter, r *http.Req
 func (s *Server) handleHDTicketAttachmentUpload(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -1423,7 +1423,7 @@ func (s *Server) handleHDTicketAttachmentDownload(w http.ResponseWriter, r *http
 	attID := chi.URLParam(r, "attID")
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(attID) || !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)

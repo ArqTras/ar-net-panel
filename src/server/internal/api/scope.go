@@ -34,7 +34,7 @@ func requireRequestTenant(w http.ResponseWriter, r *http.Request, bodyTenantID s
 		tid = strings.TrimSpace(bodyTenantID)
 	}
 	if tid == "" {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		writeErr(w, 400, "tenant_required", "Tenant required")
 		return "", false
 	}
 	return tid, true

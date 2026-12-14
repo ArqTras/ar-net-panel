@@ -71,7 +71,7 @@ func (s *Server) handleHDSeedDefaults(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 		Force    bool   `json:"force"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)

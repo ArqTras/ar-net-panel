@@ -67,7 +67,7 @@ func (s *Server) handleAgentUninstallMSI(w http.ResponseWriter, r *http.Request)
 		Name        string `json:"name"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -97,13 +97,13 @@ func (s *Server) handleAgentUninstallMSI(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) enqueueAgentTypedCmd(w http.ResponseWriter, r *http.Request, typ string, payload map[string]any) {
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -128,7 +128,7 @@ func (s *Server) enqueueAgentTypedCmd(w http.ResponseWriter, r *http.Request, ty
 func (s *Server) handleHDCategoryStaffList(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono kategorii.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.category_not_found", nil)
 		return
 	}
 	rows, err := s.Store.DB.Query(r.Context(), `
@@ -155,14 +155,14 @@ func (s *Server) handleHDCategoryStaffList(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleHDCategoryStaffSet(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono kategorii.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.category_not_found", nil)
 		return
 	}
 	var req struct {
 		UserIDs  []string `json:"user_ids"`
 		TOTPCode string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {

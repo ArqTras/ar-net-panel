@@ -148,7 +148,7 @@ func (s *Server) handleMobileDeviceRegister(w http.ResponseWriter, r *http.Reque
 		AgentVersion string         `json:"agent_version"`
 		Meta         map[string]any `json:"meta"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -202,7 +202,7 @@ func (s *Server) handleMobileDeviceHeartbeat(w http.ResponseWriter, r *http.Requ
 		OsVersion    string         `json:"os_version"`
 		Meta         map[string]any `json:"meta"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	deviceID := strings.TrimSpace(req.DeviceID)
@@ -273,7 +273,7 @@ func (s *Server) handleMobileDevicePatch(w http.ResponseWriter, r *http.Request)
 		AgentVersion *string        `json:"agent_version"`
 		Meta         map[string]any `json:"meta"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -395,7 +395,7 @@ func (s *Server) handleMobileEnrollmentTokenCreate(w http.ResponseWriter, r *htt
 		TTLHours    int    `json:"ttl_hours"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -404,7 +404,7 @@ func (s *Server) handleMobileEnrollmentTokenCreate(w http.ResponseWriter, r *htt
 		tenantID = tid
 	}
 	if !reUUID.MatchString(tenantID) {
-		writeErr(w, 400, "bad_tenant", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "bad_tenant", "validation.tenant_required", nil)
 		return
 	}
 	if req.TTLHours <= 0 || req.TTLHours > 168 {
@@ -445,7 +445,7 @@ func (s *Server) handleMobileEnrollmentTokenRevoke(w http.ResponseWriter, r *htt
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {
@@ -475,7 +475,7 @@ func (s *Server) handleMobilePublicEnroll(w http.ResponseWriter, r *http.Request
 		AgentVersion    string         `json:"agent_version"`
 		Meta            map[string]any `json:"meta"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	deviceID := strings.TrimSpace(req.DeviceID)
@@ -562,7 +562,7 @@ func (s *Server) handleMobilePublicHeartbeat(w http.ResponseWriter, r *http.Requ
 		OsVersion    string         `json:"os_version"`
 		Meta         map[string]any `json:"meta"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	deviceID := strings.TrimSpace(req.DeviceID)
@@ -689,7 +689,7 @@ func (s *Server) handleMobileDeviceCommandCreate(w http.ResponseWriter, r *http.
 		Kind    string `json:"kind"`
 		Message string `json:"message"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	kind := strings.ToLower(strings.TrimSpace(req.Kind))
@@ -734,7 +734,7 @@ func (s *Server) handleMobilePublicCommandAck(w http.ResponseWriter, r *http.Req
 		Status        string `json:"status"`
 		ResultMessage string `json:"result_message"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	deviceID := strings.TrimSpace(req.DeviceID)
@@ -790,7 +790,7 @@ func (s *Server) handleMobilePublicInventoryScan(w http.ResponseWriter, r *http.
 		AuditLabel string         `json:"audit_label"`
 		Payload    map[string]any `json:"payload"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	deviceID := strings.TrimSpace(req.DeviceID)
@@ -801,7 +801,7 @@ func (s *Server) handleMobilePublicInventoryScan(w http.ResponseWriter, r *http.
 		return
 	}
 	if barcode == "" {
-		writeErr(w, 400, "bad_barcode", "barcode wymagane.")
+		s.writeErrI18n(w, r, 400, "bad_barcode", "validation.barcode_required", nil)
 		return
 	}
 	var devRowID string

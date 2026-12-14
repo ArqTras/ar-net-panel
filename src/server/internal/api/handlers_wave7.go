@@ -63,7 +63,7 @@ func (s *Server) handleSNMPOidProfileApply(w http.ResponseWriter, r *http.Reques
 		IntervalSec int    `json:"interval_sec"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	deviceID := strings.TrimSpace(req.DeviceID)
@@ -83,7 +83,7 @@ func (s *Server) handleSNMPOidProfileApply(w http.ResponseWriter, r *http.Reques
 		interval = 300
 	}
 	if interval < 15 || interval > 86400 {
-		writeErr(w, 400, "bad_interval", "interval_sec 15–86400")
+		s.writeErrI18n(w, r, 400, "bad_interval", "validation.bad_interval", nil)
 		return
 	}
 
@@ -98,7 +98,7 @@ func (s *Server) handleSNMPOidProfileApply(w http.ResponseWriter, r *http.Reques
 	}
 	entries := parseSNMPProfileOIDs(oidsRaw)
 	if len(entries) == 0 {
-		writeErr(w, 400, "empty_oids", "Profil nie zawiera OID.")
+		s.writeErrI18n(w, r, 400, "empty_oids", "validation.empty_oids", nil)
 		return
 	}
 
@@ -204,7 +204,7 @@ func (s *Server) handleAgentExeRegistryCollect(w http.ResponseWriter, r *http.Re
 		MaxExe   int    `json:"max_exe"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -212,7 +212,7 @@ func (s *Server) handleAgentExeRegistryCollect(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	payload := map[string]any{}
@@ -322,7 +322,7 @@ func (s *Server) handleAgentFileDistribute(w http.ResponseWriter, r *http.Reques
 		SourcePath string `json:"source_path"`
 		TOTPCode   string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -333,15 +333,15 @@ func (s *Server) handleAgentFileDistribute(w http.ResponseWriter, r *http.Reques
 	url := strings.TrimSpace(req.URL)
 	src := strings.TrimSpace(req.SourcePath)
 	if dest == "" {
-		writeErr(w, 400, "dest_required", "dest_path jest wymagane.")
+		s.writeErrI18n(w, r, 400, "dest_required", "validation.dest_path_required", nil)
 		return
 	}
 	if url == "" && src == "" {
-		writeErr(w, 400, "source_required", "Podaj url lub source_path.")
+		s.writeErrI18n(w, r, 400, "source_required", "validation.source_required", nil)
 		return
 	}
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	payload := map[string]any{"dest_path": cleanText(dest, 500)}

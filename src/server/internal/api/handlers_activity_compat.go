@@ -62,7 +62,7 @@ func (s *Server) handleActivityBlockCreate(w http.ResponseWriter, r *http.Reques
 		Action   string `json:"action"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -106,7 +106,7 @@ func (s *Server) handleActivityBlockDelete(w http.ResponseWriter, r *http.Reques
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -364,7 +364,7 @@ func (s *Server) handleProductivityCategoryCreate(w http.ResponseWriter, r *http
 		Level    string `json:"level"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -407,7 +407,7 @@ func (s *Server) handleProductivityRuleCreate(w http.ResponseWriter, r *http.Req
 		Pattern    string `json:"pattern"`
 		TOTPCode   string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -443,7 +443,7 @@ func (s *Server) handleProductivityRuleDelete(w http.ResponseWriter, r *http.Req
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -652,7 +652,7 @@ func (s *Server) handleActivityBranchPolicyPut(w http.ResponseWriter, r *http.Re
 		ProductivityDigest    *bool    `json:"productivity_digest"`
 		TOTPCode              string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -668,7 +668,7 @@ func (s *Server) handleActivityBranchPolicyPut(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if branchTenant != req.TenantID {
-		writeErr(w, 400, "bad_request", "Oddział nie należy do wybranego klienta.")
+		s.writeErrI18n(w, r, 400, "bad_request", "settings.branch_not_in_client", nil)
 		return
 	}
 	if scopeTid, _ := requestScope(r); scopeTid != "" && scopeTid != req.TenantID {

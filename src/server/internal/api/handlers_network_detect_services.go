@@ -396,7 +396,7 @@ func (s *Server) handleDeviceDetectServices(w http.ResponseWriter, r *http.Reque
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	var ip, hostname string
@@ -455,7 +455,7 @@ func (s *Server) handleSiteDetectServices(w http.ResponseWriter, r *http.Request
 		TOTPCode string `json:"totp_code"`
 		Limit    int    `json:"limit"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	limit := req.Limit

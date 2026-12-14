@@ -54,7 +54,7 @@ func (s *Server) handleScriptLibraryCreate(w http.ResponseWriter, r *http.Reques
 		Body        string `json:"body"`
 		TotpCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TotpCode) {
@@ -104,7 +104,7 @@ func (s *Server) handleScriptLibraryCreate(w http.ResponseWriter, r *http.Reques
 // handleScriptRun enqueues a signed run_script command on one or more agents.
 func (s *Server) handleScriptRun(w http.ResponseWriter, r *http.Request) {
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	var req struct {
@@ -117,7 +117,7 @@ func (s *Server) handleScriptRun(w http.ResponseWriter, r *http.Request) {
 		TicketID   string   `json:"ticket_id"`
 		TotpCode   string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TotpCode) {

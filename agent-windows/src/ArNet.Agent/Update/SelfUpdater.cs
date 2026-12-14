@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -24,6 +25,13 @@ public static class SelfUpdater
     internal const string TrayExeName = "ArNetAgentTray.exe";
     internal const string TrayIconName = "arnet-agent.ico";
 
+    private static CultureInfo? _culture;
+
+    public static void SetCulture(CultureInfo culture) => _culture = culture;
+
+    private static string R(string key, params object[] args) =>
+        string.Format(_culture ?? CultureInfo.CurrentCulture, Resources.ResourceManager.GetString(key, _culture) ?? key, args);
+
     public static async Task<(bool ok, string log)> RunAsync(AgentApiClient client, JsonElement payload, AgentOptions options, ILogger log, CancellationToken ct)
     {
         var target = payload.TryGetProperty("target_version", out var tv) ? tv.GetString() ?? "" : "";
@@ -31,13 +39,13 @@ public static class SelfUpdater
         var signature = payload.TryGetProperty("package_signature", out var sig) && sig.ValueKind == JsonValueKind.String ? sig.GetString() : null;
 
         if (string.IsNullOrEmpty(shaExpect) || shaExpect.Length != 64)
-            return (false, "payload: brak prawidłowego sha256");
+            return (false, R("Updater_Invalid_Payload"));
         if (string.IsNullOrEmpty(signature) || signature.Length > 108)
-            return (false, "payload: brak prawidłowego podpisu paczki");
+            return (false, R("Updater_Invalid_Signature"));
 
         var force = payload.TryGetProperty("force", out var f) && f.ValueKind == JsonValueKind.True;
         if (!force && !string.IsNullOrEmpty(target) && CompareVersion(AgentInfo.Version, target) >= 0)
-            return (true, $"już na {AgentInfo.Version} (≥ {target}) — pominięto");
+            return (true, R("Updater_Already_Current", AgentInfo.Version, target));
 
         var role = payload.TryGetProperty("agent_role", out var ar) && ar.ValueKind == JsonValueKind.String
             ? (ar.GetString() ?? "")
@@ -79,12 +87,12 @@ public static class SelfUpdater
             downloadRel = "agent/v1/package/download?role=scan_server";
         }
 
-        log.LogInformation("Pobieram paczkę aktualizacji ({Target}, role={Role}) z {Path}…", target, role, downloadRel);
+        log.LogInformation(R("Updater_Downloading", target, role, downloadRel));
         await client.DownloadToFileAsync(downloadRel, zipPath, ct).ConfigureAwait(false);
 
         var shaActual = await Sha256FileAsync(zipPath, ct).ConfigureAwait(false);
         if (!string.Equals(shaActual, shaExpect, StringComparison.OrdinalIgnoreCase))
-            return (false, $"SHA-256 niezgodne: oczekiwano {shaExpect}, otrzymano {shaActual}");
+            return (false, R("Updater_Sha256_Mismatch", shaExpect, shaActual));
 
         var (verified, error) = VerifyAndExtract(zipPath, publisherKeyPath, signature, newExe, isScan ? null : newHelper);
         if (!verified) return (false, error);
@@ -97,16 +105,16 @@ public static class SelfUpdater
         // Run apply from the *new* binary in the update staging dir — never from the
         // installed service exe (that lock prevented File.Copy and left the service stopped).
         if (!LaunchApplyHelper(newExe, log))
-            return (false, "nie udało się uruchomić helpera aktualizacji");
+            return (false, R("Updater_Launch_Helper_Failed"));
         // Belt-and-suspenders: detached delayed sc start in case apply races with SCM.
         LaunchServiceStartSafetyNet(log);
-        log.LogInformation("Uruchomiono helper aktualizacji z paczki; kończę proces usługi.");
+        log.LogInformation(R("Updater_Update_Complete", target, shaActual[..12]));
         _ = Task.Run(async () =>
         {
             await Task.Delay(800, CancellationToken.None).ConfigureAwait(false);
             Environment.Exit(0);
         });
-        return (true, $"pobrano {target}, podpis wydawcy poprawny, sha={shaActual[..12]}…, helper uruchomiony");
+        return (true, R("Updater_Update_Complete", target, shaActual[..12]));
     }
 
     /// <summary>
@@ -200,19 +208,19 @@ public static class SelfUpdater
         try
         {
             if (!VerifyPackage(zipPath, publicKeyPath, signature))
-                return (false, "podpis paczki nie jest prawidłowy dla zaufanego klucza wydawcy");
+                return (false, R("Updater_Package_Signature_Invalid"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or FormatException or ArgumentException)
         {
-            return (false, $"nie można zweryfikować podpisu paczki: {ex.Message}");
+            return (false, R("Updater_Cannot_Verify_Signature", ex.Message));
         }
 
         if (File.Exists(newExe)) File.Delete(newExe);
         if (newHelper != null && File.Exists(newHelper)) File.Delete(newHelper);
         if (!ExtractPackage(zipPath, newExe, newHelper))
-            return (false, "paczka nie zawiera znacznika aktualizacji z weryfikacją podpisu");
+            return (false, R("Error_UpdatePackageCorrupt"));
         if (!File.Exists(newExe) || new FileInfo(newExe).Length < 1024)
-            return (false, "nie znaleziono ArNetAgent.exe w paczce");
+            return (false, R("Updater_Agent_Not_Found"));
         return (true, "");
     }
 
@@ -231,7 +239,7 @@ public static class SelfUpdater
         {
             if (!File.Exists(newExePath))
             {
-                Log("Brak pliku: " + newExePath);
+                Log(R("Error_FileNotFound", newExePath));
                 return 2;
             }
             var stageDir = Path.GetDirectoryName(newExePath) ?? "";
@@ -251,14 +259,14 @@ public static class SelfUpdater
             var defaultsUrlSrc = Path.Combine(stageDir, "install-defaults.url");
             var defaultsPinSrc = Path.Combine(stageDir, "install-defaults.pin");
             Directory.CreateDirectory(installDir);
-            Log($"apply from {newExePath} -> {target} (role={(isScan ? "scan_server" : "endpoint")}, svc={AgentInfo.ServiceName})");
+            Log(R("Updater_Apply_Log_Start", newExePath, target, isScan ? "scan_server" : "endpoint", AgentInfo.ServiceName));
 
             if (OperatingSystem.IsWindows())
             {
                 // Endpoint: tray first then service. Scan Server has no tray — service only.
                 if (isScan)
                 {
-                    Log("update shutdown: scan_server — stop ArNetScanServer only");
+                    Log(R("Updater_Apply_Shutdown_ScanServer"));
                     RunSc("stop", AgentInfo.ScanServerServiceName);
                     if (!WaitUntilNotRunning(AgentInfo.ScanServerServiceName, 90))
                         Log("WARNING: ArNetScanServer still RUNNING after stop — will retry replace");
@@ -272,7 +280,7 @@ public static class SelfUpdater
             if (File.Exists(target))
             {
                 try { File.Copy(target, backup, overwrite: true); }
-                catch (Exception ex) { Log("backup n-1 failed: " + ex.Message); }
+                catch (Exception ex) { Log(R("Updater_Apply_Backup_Failed", ex.Message)); }
             }
 
             var copied = false;
@@ -345,7 +353,7 @@ public static class SelfUpdater
                         catch (Exception ex) { Log("publisher key DataDir copy: " + ex.Message); }
                     }
                     copied = true;
-                    Log("binaries replaced" + (File.Exists(trayDst) ? " (incl. tray)" : ""));
+                    Log(R("Updater_Apply_Binaries_Replaced", File.Exists(trayDst) ? " (incl. tray)" : ""));
                     break;
                 }
                 catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && i < 89)
@@ -355,7 +363,7 @@ public static class SelfUpdater
             }
             if (!copied)
             {
-                Log("FAILED: could not replace binaries");
+                Log(R("Updater_Apply_Failed_Replace"));
                 return 3;
             }
 
@@ -385,7 +393,7 @@ public static class SelfUpdater
 
                 if (!started && File.Exists(backup))
                 {
-                    Log("new binary failed to stay running — rolling back to n-1");
+                    Log(R("Updater_Apply_Rollback"));
                     try
                     {
                         RunSc("stop", AgentInfo.ServiceName);
@@ -408,7 +416,7 @@ public static class SelfUpdater
                 }
                 if (!started)
                 {
-                    Log("FAILED: service did not start");
+                    Log(R("Updater_Apply_Service_Start_Failed"));
                     return 6;
                 }
             }
@@ -438,7 +446,7 @@ public static class SelfUpdater
                 catch (Exception ex) { Log("tray restart: " + ex.Message); }
             }
             AgentInfo.RefreshWindowsServiceDescription();
-            Log("apply OK");
+            Log(R("Updater_Apply_Ok"));
             return 0;
         }
         catch (Exception ex)

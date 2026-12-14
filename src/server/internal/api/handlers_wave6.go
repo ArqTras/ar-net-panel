@@ -59,13 +59,13 @@ func (s *Server) handleHDTicketFieldCreate(w http.ResponseWriter, r *http.Reques
 		SortOrder int      `json:"sort_order"`
 		TOTPCode  string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	key := strings.ToLower(strings.TrimSpace(req.FieldKey))
 	label := strings.TrimSpace(req.Label)
 	if key == "" || label == "" {
-		writeErr(w, 400, "bad_field", "field_key and label required")
+		s.writeErrI18n(w, r, 400, "bad_field", "validation.field_key_label_required", nil)
 		return
 	}
 	ftype := strings.ToLower(strings.TrimSpace(req.FieldType))
@@ -75,7 +75,7 @@ func (s *Server) handleHDTicketFieldCreate(w http.ResponseWriter, r *http.Reques
 	switch ftype {
 	case "text", "number", "select", "bool", "date":
 	default:
-		writeErr(w, 400, "bad_type", "field_type: text|number|select|bool|date")
+		s.writeErrI18n(w, r, 400, "bad_type", "validation.bad_field_type", nil)
 		return
 	}
 	if req.SortOrder == 0 {
@@ -105,7 +105,7 @@ func (s *Server) handleHDTicketFieldCreate(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleHDTicketFieldValuesGet(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -113,7 +113,7 @@ func (s *Server) handleHDTicketFieldValuesGet(w http.ResponseWriter, r *http.Req
 	_ = s.Store.DB.QueryRow(r.Context(), `
 		SELECT true FROM hd_tickets WHERE id=$1::uuid AND ($2='' OR tenant_id=$2::uuid)`, ticketID, tid).Scan(&ok)
 	if !ok {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	rows, err := s.Store.DB.Query(r.Context(), `
@@ -149,14 +149,14 @@ func (s *Server) handleHDTicketFieldValuesGet(w http.ResponseWriter, r *http.Req
 func (s *Server) handleHDTicketFieldValuesPut(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
 		Values map[string]string `json:"values"` // field_id -> value
 		TOTPCode string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -192,7 +192,7 @@ func (s *Server) handleHDTicketFieldValuesPut(w http.ResponseWriter, r *http.Req
 func (s *Server) handleHDTicketApprovalsList(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -236,7 +236,7 @@ func (s *Server) handleHDTicketApprovalsList(w http.ResponseWriter, r *http.Requ
 func (s *Server) handleHDTicketApprovalRequest(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
@@ -244,12 +244,12 @@ func (s *Server) handleHDTicketApprovalRequest(w http.ResponseWriter, r *http.Re
 		ApproverUserID string `json:"approver_user_id"`
 		TOTPCode       string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	tid, _ := requestScope(r)
 	uid := current(r).User.ID
 	approver := strings.TrimSpace(req.ApproverUserID)
 	if approver != "" && !reUUID.MatchString(approver) {
-		writeErr(w, 400, "bad_approver", "Nieprawidłowy identyfikator zatwierdzającego.")
+		s.writeErrI18n(w, r, 400, "bad_approver", "helpdesk.bad_approver", nil)
 		return
 	}
 	var id string
@@ -286,7 +286,7 @@ func (s *Server) handleHDTicketApprovalDecide(w http.ResponseWriter, r *http.Req
 	ticketID := chi.URLParam(r, "id")
 	approvalID := chi.URLParam(r, "approvalID")
 	if !reUUID.MatchString(ticketID) || !reUUID.MatchString(approvalID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
@@ -294,12 +294,12 @@ func (s *Server) handleHDTicketApprovalDecide(w http.ResponseWriter, r *http.Req
 		Note     string `json:"note"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	dec := strings.ToLower(strings.TrimSpace(req.Decision))
 	if dec != "approved" && dec != "rejected" {
-		writeErr(w, 400, "bad_decision", "decision: approved|rejected")
+		s.writeErrI18n(w, r, 400, "bad_decision", "helpdesk.bad_decision", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -418,11 +418,11 @@ func (s *Server) handleHDSubstitutionCreate(w http.ResponseWriter, r *http.Reque
 		EndsAt            string `json:"ends_at"`
 		TOTPCode          string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if !reUUID.MatchString(req.UserID) || !reUUID.MatchString(req.SubstituteUserID) {
-		writeErr(w, 400, "bad_user", "user_id and substitute_user_id required")
+		s.writeErrI18n(w, r, 400, "bad_user", "helpdesk.bad_substitution", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -446,14 +446,14 @@ func (s *Server) handleHDSubstitutionCreate(w http.ResponseWriter, r *http.Reque
 func (s *Server) handleHDSubstitutionDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
 	if r.Body != nil {
-		_ = decode(w, r, &req)
+		_ = s.decode(w, r, &req)
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
@@ -526,7 +526,7 @@ func (s *Server) handleAgentRegistryRead(w http.ResponseWriter, r *http.Request)
 		Name     string `json:"name"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -534,7 +534,7 @@ func (s *Server) handleAgentRegistryRead(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	path := strings.TrimSpace(req.Path)
@@ -567,7 +567,7 @@ func (s *Server) handleAgentRegistryWrite(w http.ResponseWriter, r *http.Request
 		Kind     string `json:"kind"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -575,13 +575,13 @@ func (s *Server) handleAgentRegistryWrite(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	path := strings.TrimSpace(req.Path)
 	name := strings.TrimSpace(req.Name)
 	if path == "" || name == "" {
-		writeErr(w, 400, "bad_path", "path and name required")
+		s.writeErrI18n(w, r, 400, "bad_path", "validation.name_required", nil)
 		return
 	}
 	uid := current(r).User.ID

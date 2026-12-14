@@ -63,7 +63,7 @@ func (s *Server) handleHDMailInboxCreate(w http.ResponseWriter, r *http.Request)
 		UseTLS   *bool  `json:"use_tls"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -71,7 +71,7 @@ func (s *Server) handleHDMailInboxCreate(w http.ResponseWriter, r *http.Request)
 		tid = strings.TrimSpace(req.TenantID)
 	}
 	if tid == "" {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	name := cleanText(req.Name, 120)
@@ -122,7 +122,7 @@ func (s *Server) handleHDMailIngest(w http.ResponseWriter, r *http.Request) {
 		TOTPCode       string `json:"totp_code"`
 		SkipTOTP       bool   `json:"-"` // reserved for internal worker
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	// Operators ingest manually with TOTP; internal callers could bypass later.
@@ -214,7 +214,7 @@ func (s *Server) handleHDMailInboxPatch(w http.ResponseWriter, r *http.Request) 
 		DefaultSLAPolicyID *string `json:"default_sla_policy_id"`
 		TOTPCode           string  `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -339,7 +339,7 @@ func (s *Server) handleHDMailInboxDelete(w http.ResponseWriter, r *http.Request)
 		TOTPCode string `json:"totp_code"`
 	}
 	if r.Body != nil {
-		_ = decode(w, r, &req)
+		_ = s.decode(w, r, &req)
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
 		return

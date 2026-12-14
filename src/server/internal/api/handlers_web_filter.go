@@ -150,7 +150,7 @@ func errBad(msg string) error       { return badReqError{msg: msg} }
 
 func (s *Server) handleWebFilterListCreate(w http.ResponseWriter, r *http.Request) {
 	var req webFilterUpsert
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -212,7 +212,7 @@ func (s *Server) handleWebFilterListCreate(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleWebFilterListUpdate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var req webFilterUpsert
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -290,7 +290,7 @@ func (s *Server) handleWebFilterListDelete(w http.ResponseWriter, r *http.Reques
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -323,7 +323,7 @@ func (s *Server) handleWebFilterListFetch(w http.ResponseWriter, r *http.Request
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}

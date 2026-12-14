@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +25,7 @@ import (
 	"github.com/ar-net/ar-net-panel/server/internal/auth"
 	"github.com/ar-net/ar-net-panel/server/internal/cmdsign"
 	"github.com/ar-net/ar-net-panel/server/internal/config"
+	"github.com/ar-net/ar-net-panel/server/internal/i18n"
 	"github.com/ar-net/ar-net-panel/server/internal/ipallow"
 	"github.com/ar-net/ar-net-panel/server/internal/notify"
 	"github.com/ar-net/ar-net-panel/server/internal/pki"
@@ -42,6 +45,22 @@ const (
 	AllowlistCacheTTL  = 30 * time.Second
 	RecoveryCodesCount = 10
 )
+
+// Remote desktop rate limit defaults (requests per minute).
+const (
+	DefaultRDFrameRate = 60
+	DefaultRDInputRate = 30
+	DefaultRDWSRate    = 30
+)
+
+func getEnvInt(key string, def int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return def
+}
 
 // Server holds dependencies.
 type Server struct {
@@ -63,6 +82,9 @@ type Server struct {
 	loginRL    *auth.RateLimiter
 	apiRL      *auth.RateLimiter
 	denyLogRL  *auth.RateLimiter
+	rdFrameRL  *auth.RateLimiter
+	rdInputRL  *auth.RateLimiter
+	rdWSRL     *auth.RateLimiter
 	now        func() time.Time
 }
 
@@ -77,6 +99,9 @@ func New(cfg *config.Config, st *store.Store, box *secretbox.Box, static fs.FS, 
 		// Remote desktop (frame poll + mouse input) easily exceeds a few hundred req/min.
 		apiRL:     auth.NewRateLimiter(3600, time.Minute),
 		denyLogRL: auth.NewRateLimiter(1, time.Minute),
+		rdFrameRL: auth.NewRateLimiter(getEnvInt("ARNET_RD_FRAME_RATE", DefaultRDFrameRate), time.Minute),
+		rdInputRL: auth.NewRateLimiter(getEnvInt("ARNET_RD_INPUT_RATE", DefaultRDInputRate), time.Minute),
+		rdWSRL:    auth.NewRateLimiter(getEnvInt("ARNET_RD_WS_RATE", DefaultRDWSRate), time.Minute),
 		now:       time.Now,
 	}
 	s.Agents = agentapi.New(st.DB, nil, s.trusted, version)
@@ -120,6 +145,10 @@ func (s *Server) PanelHandler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(s.securityHeaders)
+	// i18n middleware (if enabled)
+	if s.Cfg != nil && s.Cfg.I18nEnabled {
+		r.Use(i18n.Middleware)
+	}
 	r.Get("/healthz", s.handleHealth)
 	// Public product docs (no login, no IP allowlist) — read-only embedded HTML/CSS/fonts.
 	pub := s.spa()
@@ -635,7 +664,7 @@ func (s *Server) PanelHandler() http.Handler {
 					})
 				})
 			})
-			r.NotFound(func(w http.ResponseWriter, r *http.Request) { writeErr(w, 404, "not_found", "Nie znaleziono.") })
+			r.NotFound(func(w http.ResponseWriter, r *http.Request) { s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil) })
 		})
 		r.Handle("/*", s.spa())
 	})
@@ -651,7 +680,7 @@ func (s *Server) AgentHandler() http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(s.AgentGuard.Middleware)
 		s.Agents.Mount(r)
-		r.NotFound(func(w http.ResponseWriter, r *http.Request) { writeErr(w, 404, "not_found", "Nie znaleziono.") })
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) { s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil) })
 	})
 	return r
 }
@@ -659,16 +688,16 @@ func (s *Server) AgentHandler() http.Handler {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	peer := ipallow.ClientIP(r, ipallow.NewMatcher(nil)) // direct peer only, never forwarded headers
 	if !s.health.Contains(peer) || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-IP") != "" {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.Store.DB.Ping(ctx); err != nil {
-		writeJSON(w, 503, map[string]any{"status": "degraded", "db": "down"})
+		writeJSON(w, 503, map[string]any{"status": "degraded"})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"status": "ok", "db": "ok", "version": s.Version})
+	writeJSON(w, 200, map[string]any{"status": "ok"})
 }
 
 func noStore(next http.Handler) http.Handler {
@@ -697,14 +726,42 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 
 func (s *Server) rateLimitAPI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Live remote desktop traffic is already gated by session cookie + CSRF + session id.
 		path := r.URL.Path
-		if strings.Contains(path, "/remote/") && (strings.HasSuffix(path, "/frame") || strings.HasSuffix(path, "/input") || strings.HasSuffix(path, "/ws")) {
-			next.ServeHTTP(w, r)
-			return
+		ip := ipallow.FromContext(r.Context()).String()
+
+		// Rate limit remote desktop endpoints with specific limits
+		if strings.Contains(path, "/remote/") {
+			if strings.HasSuffix(path, "/frame") {
+				if !s.rdFrameRL.Allow(ip) {
+					w.Header().Set("Retry-After", "60")
+					writeErr(w, http.StatusTooManyRequests, "rate_limited", "Zbyt wiele żądań klatek. Spróbuj za chwilę.")
+					return
+				}
+				next.ServeHTTP(w, r)
+				return
+			}
+			if strings.HasSuffix(path, "/input") {
+				if !s.rdInputRL.Allow(ip) {
+					w.Header().Set("Retry-After", "60")
+					writeErr(w, http.StatusTooManyRequests, "rate_limited", "Zbyt wiele żądań wejścia. Spróbuj za chwilę.")
+					return
+				}
+				next.ServeHTTP(w, r)
+				return
+			}
+			if strings.HasSuffix(path, "/ws") {
+				if !s.rdWSRL.Allow(ip) {
+					w.Header().Set("Retry-After", "60")
+					writeErr(w, http.StatusTooManyRequests, "rate_limited", "Zbyt wiele połączeń WebSocket. Spróbuj za chwilę.")
+					return
+				}
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
-		ip := ipallow.FromContext(r.Context())
-		if !s.apiRL.Allow(ip.String()) {
+
+		// General API rate limit
+		if !s.apiRL.Allow(ip) {
 			w.Header().Set("Retry-After", "60")
 			writeErr(w, http.StatusTooManyRequests, "rate_limited", "Zbyt wiele żądań. Spróbuj za chwilę.")
 			return
@@ -732,24 +789,74 @@ func writeErr(w http.ResponseWriter, status int, code, msg string) {
 
 func (s *Server) internalErr(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Error("internal error", "path", r.URL.Path, "err", err)
-	writeErr(w, 500, "internal", "Błąd wewnętrzny serwera.")
+	s.writeErrI18n(w, r, 500, "internal", "common.internal_error", nil)
 }
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+// writeErrI18n writes an error response with i18n support.
+// If i18n is enabled, it uses the localizer from context; otherwise falls back to the provided Polish message.
+func (s *Server) writeErrI18n(w http.ResponseWriter, r *http.Request, status int, code, messageID string, templateData map[string]any) {
+	if s.Cfg != nil && s.Cfg.I18nEnabled {
+		msg := i18n.T(r, messageID, templateData)
+		writeErr(w, status, code, msg)
+	} else {
+		// Fallback to hardcoded Polish messages for backward compatibility
+		// This is a temporary measure during gradual rollout
+		fallbackMsg := s.fallbackMessage(messageID)
+		writeErr(w, status, code, fallbackMsg)
+	}
+}
+
+// fallbackMessage returns hardcoded Polish messages for backward compatibility.
+// TODO: Remove after full i18n rollout.
+func (s *Server) fallbackMessage(messageID string) string {
+	fallbacks := map[string]string{
+		"common.internal_error":    "Błąd wewnętrzny serwera.",
+		"common.bad_request":       "Nieprawidłowe dane wejściowe.",
+		"common.body_too_large":    "Zbyt duże żądanie.",
+		"common.rate_limited":      "Zbyt wiele żądań. Spróbuj za chwilę.",
+		"auth.login_failed":        "Nieprawidłowy e-mail lub hasło",
+		"auth.mfa_required":        "Wymagane uwierzytelnianie dwuskładnikowe",
+		"auth.mfa_invalid_code":    "Nieprawidłowy kod TOTP",
+		"auth.mfa_invalid_recovery": "Nieprawidłowy kod zapasowy",
+		"auth.session_expired":     "Sesja wygasła, zaloguj się ponownie",
+		"auth.csrf_invalid":        "Nieprawidłowy token CSRF",
+		"auth.password_too_short":  "Hasło musi mieć co najmniej 12 znaków",
+		"authz.insufficient_role":  "Niewystarczające uprawnienia",
+		"authz.admin_required":     "Wymagany dostęp administratora",
+		"authz.operator_required":  "Wymagany dostęp operatora",
+		"agents.not_found":         "Agent nie znaleziony",
+		"clients.not_found":        "Klient nie znaleziony",
+		"network.site_not_found":   "Lokalizacja sieciowa nie znaleziona",
+		"network.device_not_found": "Urządzenie sieciowe nie znalezione",
+		"helpdesk.ticket_not_found": "Zgłoszenie nie znalezione",
+		"assets.not_found":         "Aktywo nie znalezione",
+		"validation.required_field": "To pole jest wymagane",
+		"validation.invalid_email":  "Nieprawidłowy adres e-mail",
+		"validation.invalid_uuid":   "Nieprawidłowy format UUID",
+		"validation.invalid_ip":     "Nieprawidłowy adres IP lub CIDR",
+		"validation.duplicate_entry": "Powielony wpis",
+	}
+	if msg, ok := fallbacks[messageID]; ok {
+		return msg
+	}
+	return "Błąd: " + messageID
+}
+
+func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			writeErr(w, http.StatusRequestEntityTooLarge, "body_too_large", "Zbyt duże żądanie.")
+			s.writeErrI18n(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "common.body_too_large", nil)
 			return false
 		}
-		writeErr(w, 400, "bad_request", "Nieprawidłowe dane wejściowe.")
+		s.writeErrI18n(w, r, 400, "bad_request", "common.bad_request", nil)
 		return false
 	}
 	if dec.More() {
-		writeErr(w, 400, "bad_request", "Nieprawidłowe dane wejściowe.")
+		s.writeErrI18n(w, r, 400, "bad_request", "common.bad_request", nil)
 		return false
 	}
 	_, _ = io.Copy(io.Discard, r.Body)

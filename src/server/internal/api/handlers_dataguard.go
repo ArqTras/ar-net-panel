@@ -89,7 +89,7 @@ func (s *Server) handleDataGuardPolicyCreate(w http.ResponseWriter, r *http.Requ
 		EncryptedCertThumbprints   []string `json:"encrypted_cert_thumbprints"`
 		TOTPCode                   string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -113,7 +113,7 @@ func (s *Server) handleDataGuardPolicyCreate(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if branchTenant != req.TenantID {
-			writeErr(w, 400, "bad_request", "Oddział nie należy do wybranego klienta.")
+			s.writeErrI18n(w, r, 400, "bad_request", "settings.branch_not_in_client", nil)
 			return
 		}
 	}
@@ -173,7 +173,7 @@ func (s *Server) handleDataGuardPolicyDelete(w http.ResponseWriter, r *http.Requ
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -222,7 +222,7 @@ func (s *Server) handleDataGuardPolicyPatch(w http.ResponseWriter, r *http.Reque
 		EncryptedCertThumbprints []string `json:"encrypted_cert_thumbprints"`
 		TOTPCode                 string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)

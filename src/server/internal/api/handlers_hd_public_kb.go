@@ -69,7 +69,7 @@ func (s *Server) handleHDPublicKBList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDPublicKBGet(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono artykułu.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.kb_not_found", nil)
 		return
 	}
 	var artID, tenID, title, bodyMD, cat, catName string

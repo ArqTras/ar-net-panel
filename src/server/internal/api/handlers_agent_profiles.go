@@ -106,7 +106,7 @@ func (s *Server) handleAgentProfileCreate(w http.ResponseWriter, r *http.Request
 		Payload     json.RawMessage `json:"payload"`
 		TOTPCode    string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -117,7 +117,7 @@ func (s *Server) handleAgentProfileCreate(w http.ResponseWriter, r *http.Request
 		tid = strings.TrimSpace(req.TenantID)
 	}
 	if !reUUID.MatchString(tid) {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -165,7 +165,7 @@ func (s *Server) handleAgentProfileUpdate(w http.ResponseWriter, r *http.Request
 		Payload     *json.RawMessage `json:"payload"`
 		TOTPCode    string           `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -220,7 +220,7 @@ func (s *Server) handleAgentProfileDelete(w http.ResponseWriter, r *http.Request
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -253,7 +253,7 @@ func (s *Server) handleAgentProfileBind(w http.ResponseWriter, r *http.Request) 
 		ADGroupID string `json:"ad_group_id"`
 		TOTPCode  string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -304,13 +304,13 @@ func (s *Server) handleAgentProfileUnbind(w http.ResponseWriter, r *http.Request
 	id := chi.URLParam(r, "id")
 	bid := chi.URLParam(r, "bid")
 	if !reUUID.MatchString(id) || !reUUID.MatchString(bid) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}

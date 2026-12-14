@@ -8,15 +8,16 @@
   Silent:
     msiexec /i ArNetAgent-0.5.1-x64.msi /qn SERVER_URL=https://panel…:9443 LICENSE_KEY=AR-…
   Per-client packages: panel replaces fixed-width SERVER_URL / LICENSE_KEY placeholders on download.
+  Localization: Strings.wxl (en-US), Strings_pl.wxl (pl-PL)
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="Ar-Net Agent" Manufacturer="Ar-Net" Version="$(var.ProductVersion)"
+  <Package Name="!(loc.ArNetAgent_ProductName)" Manufacturer="!(loc.ArNetAgent_Manufacturer)" Version="$(var.ProductVersion)"
            UpgradeCode="7C3E1F2A-5B8D-4E6F-9A1C-2D4B6E8F0A13" Scope="perMachine" Compressed="yes" InstallerVersion="500"
            Language="1033" Codepage="1252">
-    <SummaryInformation Description="Ar-Net Control Panel - agent Windows (mTLS outbound :9443)" />
-    <MajorUpgrade DowngradeErrorMessage="Zainstalowana jest nowsza wersja agenta Ar-Net." Schedule="afterInstallInitialize" />
+    <SummaryInformation Description="!(loc.ArNetAgent_Description)" />
+    <MajorUpgrade DowngradeErrorMessage="!(loc.ArNetAgent_UpgradeError)" Schedule="afterInstallInitialize" />
     <!-- CompressionLevel=mszip: required for Wine/Linux WiX (LZX unsupported → bind failures). -->
     <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
 
@@ -41,7 +42,7 @@
 
     <!-- Silent bez URL: blad. Interaktywny UI (UILevel>=5) moze uzupelnic w dialogu. -->
     <Launch Condition="Installed OR SERVER_URL OR EXISTING_SERVER_URL OR UILevel &gt;= 5"
-            Message="Provide SERVER_URL=https://HOST:9443 and LICENSE_KEY=AR-… (or legacy ENROLL_TOKEN) on first install, or run MSI without /qn." />
+            Message="!(loc.ArNetAgent_LaunchCondition)" />
 
     <SetProperty Id="SERVER_CA_FILE" Value="[CommonAppDataFolder]ArNet\Agent\server-ca.crt"
                  After="CostFinalize" Sequence="execute" Condition="NOT SERVER_CA_FILE" />
@@ -70,12 +71,12 @@
                            Timeout="15"
                            EndSessionMessage="yes" />
 
-    <Feature Id="Main" Title="Ar-Net Agent" Level="1">
+    <Feature Id="Main" Title="!(loc.ArNetAgent_ProductName)" Level="1">
       <Component Id="AgentExe" Directory="INSTALLFOLDER" Bitness="always64">
         <File Id="ArNetAgentExe" Source="$(var.PublishDir)ArNetAgent.exe" KeyPath="yes" />
-        <ServiceInstall Id="SvcInstall" Name="ArNetAgent" DisplayName="Ar-Net Agent" Type="ownProcess" Start="auto" ErrorControl="normal"
+        <ServiceInstall Id="SvcInstall" Name="ArNetAgent" DisplayName="!(loc.ArNetAgent_ProductName)" Type="ownProcess" Start="auto" ErrorControl="normal"
                         Account="LocalSystem" Vital="yes"
-                        Description="Ar-Net Control Panel — agent $(var.ProductVersion) (heartbeat, inwentaryzacja; polaczenia wylacznie wychodzace mTLS :9443).">
+                        Description="!(loc.ArNetAgent_ServiceDescription)">
           <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
                               RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
         </ServiceInstall>

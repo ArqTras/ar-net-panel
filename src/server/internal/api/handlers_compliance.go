@@ -53,7 +53,7 @@ func (s *Server) handleComplianceNoticesList(w http.ResponseWriter, r *http.Requ
 func (s *Server) handleComplianceNoticeGet(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	u := current(r).User
@@ -66,7 +66,7 @@ func (s *Server) handleComplianceNoticeGet(w http.ResponseWriter, r *http.Reques
 		FROM compliance_notices WHERE id=$1::uuid`, id, u.ID).
 		Scan(&tenant, &code, &title, &body, &cat, &required, &enabled, &created, &acked)
 	if err != nil {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	writeJSON(w, 200, map[string]any{
@@ -78,13 +78,13 @@ func (s *Server) handleComplianceNoticeGet(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleComplianceAck(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -111,14 +111,14 @@ func (s *Server) handleComplianceAck(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCompliancePDF(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var title, body, cat string
 	err := s.Store.DB.QueryRow(r.Context(), `
 		SELECT title, body_md, category FROM compliance_notices WHERE id=$1::uuid`, id).Scan(&title, &body, &cat)
 	if err != nil {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	acks, _ := s.Store.DB.Query(r.Context(), `

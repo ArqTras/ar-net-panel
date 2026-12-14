@@ -249,7 +249,7 @@ func (s *Server) handleProductLicenseUpsert(w http.ResponseWriter, r *http.Reque
 		RotateKey     bool     `json:"rotate_key"`
 		TOTPCode      string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	req.TenantID = strings.TrimSpace(req.TenantID)
@@ -257,7 +257,7 @@ func (s *Server) handleProductLicenseUpsert(w http.ResponseWriter, r *http.Reque
 		req.TenantID = chi.URLParam(r, "id")
 	}
 	if !reUUID.MatchString(req.TenantID) {
-		writeErr(w, 400, "bad_tenant", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "bad_tenant", "validation.tenant_required", nil)
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -344,7 +344,7 @@ func (s *Server) handleProductLicenseReveal(w http.ResponseWriter, r *http.Reque
 		TOTPCode string `json:"totp_code"`
 	}
 	if r.Body != nil && r.ContentLength != 0 {
-		if !decode(w, r, &req) {
+		if !s.decode(w, r, &req) {
 			return
 		}
 	}
@@ -353,7 +353,7 @@ func (s *Server) handleProductLicenseReveal(w http.ResponseWriter, r *http.Reque
 	}
 	tenantID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(tenantID) {
-		writeErr(w, 400, "bad_tenant", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "bad_tenant", "validation.tenant_required", nil)
 		return
 	}
 	var enc []byte

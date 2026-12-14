@@ -84,7 +84,7 @@ func nzMap(m map[string]any) map[string]any {
 // handleAgentRsopCollect enqueues collect_gpresult for one agent.
 func (s *Server) handleAgentRsopCollect(w http.ResponseWriter, r *http.Request) {
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	var req struct {
@@ -92,7 +92,7 @@ func (s *Server) handleAgentRsopCollect(w http.ResponseWriter, r *http.Request) 
 		Scope    string `json:"scope"`
 		UseXML   *bool  `json:"use_xml"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -123,7 +123,7 @@ func (s *Server) handleAgentRsopCollect(w http.ResponseWriter, r *http.Request) 
 // handleAgentLocalPolicyApply enqueues apply_local_policy (inline payload or template_id).
 func (s *Server) handleAgentLocalPolicyApply(w http.ResponseWriter, r *http.Request) {
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	var req struct {
@@ -131,7 +131,7 @@ func (s *Server) handleAgentLocalPolicyApply(w http.ResponseWriter, r *http.Requ
 		TemplateID string         `json:"template_id"`
 		Payload    map[string]any `json:"payload"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -225,7 +225,7 @@ func (s *Server) handleLocalPolicyTemplateCreate(w http.ResponseWriter, r *http.
 		Payload     map[string]any `json:"payload"`
 		TOTPCode    string         `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)

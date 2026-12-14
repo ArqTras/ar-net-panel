@@ -78,7 +78,7 @@ func (s *Server) handleRemoteMonitor(w http.ResponseWriter, r *http.Request) {
 		MonitorIndex int    `json:"monitor_index"`
 		TOTPCode     string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if req.MonitorIndex < 0 {
@@ -95,7 +95,7 @@ func (s *Server) handleRemoteMonitor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status != "pending" && status != "active" {
-		writeErr(w, 409, "bad_state", "Sesja nie jest aktywna.")
+		s.writeErrI18n(w, r, 409, "bad_state", "remote.session_not_active", nil)
 		return
 	}
 	uid := current(r).User.ID
@@ -138,7 +138,7 @@ func (s *Server) handleRemoteScreenMask(w http.ResponseWriter, r *http.Request) 
 		H        float64 `json:"h"`
 		TOTPCode string  `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	var agentID, status string
@@ -149,7 +149,7 @@ func (s *Server) handleRemoteScreenMask(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if status != "pending" && status != "active" {
-		writeErr(w, 409, "bad_state", "Sesja nie jest aktywna.")
+		s.writeErrI18n(w, r, 409, "bad_state", "remote.session_not_active", nil)
 		return
 	}
 	uid := current(r).User.ID
@@ -230,11 +230,11 @@ func (s *Server) handleReportFavoriteCreate(w http.ResponseWriter, r *http.Reque
 		SpaceID  string         `json:"space_id"`
 		Params   map[string]any `json:"params"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reports.ValidKind(req.Kind) {
-		writeErr(w, 400, "bad_kind", "Nieznany typ raportu.")
+		s.writeErrI18n(w, r, 400, "bad_kind", "validation.bad_report_type", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -251,7 +251,7 @@ func (s *Server) handleReportFavoriteCreate(w http.ResponseWriter, r *http.Reque
 	}
 	spaceID := strings.TrimSpace(req.SpaceID)
 	if spaceID != "" && !reUUID.MatchString(spaceID) {
-		writeErr(w, 400, "bad_space", "Nieprawidłowe space_id.")
+		s.writeErrI18n(w, r, 400, "bad_space", "validation.bad_space_id", nil)
 		return
 	}
 	uid := current(r).User.ID
@@ -282,7 +282,7 @@ func (s *Server) handleReportFavoriteCreate(w http.ResponseWriter, r *http.Reque
 func (s *Server) handleReportFavoriteDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	uid := current(r).User.ID
@@ -344,7 +344,7 @@ func (s *Server) handleAgentWingetUpgrade(w http.ResponseWriter, r *http.Request
 		TaskName  string `json:"task_name"`
 		TOTPCode  string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -353,7 +353,7 @@ func (s *Server) handleAgentWingetUpgrade(w http.ResponseWriter, r *http.Request
 	}
 	pkg := trunc(strings.TrimSpace(req.PackageID), 200)
 	if pkg == "" {
-		writeErr(w, 400, "bad_package", "package_id wymagane (np. Microsoft.VisualStudioCode).")
+		s.writeErrI18n(w, r, 400, "bad_package", "validation.package_id_required", nil)
 		return
 	}
 	batchID := strings.TrimSpace(req.BatchID)
@@ -428,12 +428,12 @@ func (s *Server) handleMobileInventoryScanCreate(w http.ResponseWriter, r *http.
 		AuditLabel string         `json:"audit_label"`
 		Payload    map[string]any `json:"payload"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	barcode := trunc(strings.TrimSpace(req.Barcode), 200)
 	if barcode == "" {
-		writeErr(w, 400, "bad_barcode", "barcode wymagane.")
+		s.writeErrI18n(w, r, 400, "bad_barcode", "validation.barcode_required", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -441,7 +441,7 @@ func (s *Server) handleMobileInventoryScanCreate(w http.ResponseWriter, r *http.
 		tid = strings.TrimSpace(req.TenantID)
 	}
 	if tid == "" {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	uid := current(r).User.ID

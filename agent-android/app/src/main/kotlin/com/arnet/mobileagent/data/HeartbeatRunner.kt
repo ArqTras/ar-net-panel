@@ -12,7 +12,7 @@ suspend fun runHeartbeatOnce(context: Context): Int {
     val store = EnrollmentStore(context)
     val state = store.state.first()
     require(state.enrolled && state.serverBaseUrl.isNotBlank()) { "not enrolled" }
-    val api = MdmApi(state.serverBaseUrl)
+    val api = MdmApi(context)
     val resp = api.heartbeat(
         HeartbeatRequest(
             tenantId = state.tenantId,
@@ -33,5 +33,5 @@ suspend fun runHeartbeatOnce(context: Context): Int {
 suspend fun mdmApiForEnrolled(context: Context): MdmApi {
     val state = EnrollmentStore(context).state.first()
     require(state.serverBaseUrl.isNotBlank()) { "server URL missing" }
-    return MdmApi(state.serverBaseUrl)
+    return MdmApi(context)
 }

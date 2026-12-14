@@ -29,13 +29,14 @@ type Branch struct {
 
 // TenantDetail extends Tenant with optional counts for admin UI.
 type TenantDetail struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Slug         string `json:"slug"`
-	BranchCount  int    `json:"branch_count"`
-	AgentCount   int    `json:"agent_count"`
-	UserCount    int    `json:"user_count"`
-	CreatedAt    string `json:"created_at,omitempty"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Slug              string `json:"slug"`
+	BranchCount       int    `json:"branch_count"`
+	AgentCount        int    `json:"agent_count"`
+	UserCount         int    `json:"user_count"`
+	OfflineGraceSeconds int    `json:"offline_grace_seconds"`
+	CreatedAt         string `json:"created_at,omitempty"`
 }
 
 var slugSanitizer = regexp.MustCompile(`[^a-z0-9]+`)
@@ -68,14 +69,15 @@ func (s *Store) ListTenantDetails(ctx context.Context) ([]TenantDetail, error) {
 		SELECT t.id::text, t.name, t.slug, t.created_at::text,
 			(SELECT count(*) FROM branches b WHERE b.tenant_id=t.id),
 			(SELECT count(*) FROM agents a WHERE a.tenant_id=t.id AND a.status<>'revoked'),
-			(SELECT count(*) FROM users u WHERE u.tenant_id=t.id)
+			(SELECT count(*) FROM users u WHERE u.tenant_id=t.id),
+			COALESCE(t.offline_grace_seconds, 180)
 		FROM tenants t ORDER BY t.name`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TenantDetail, error) {
 		var t TenantDetail
-		return t, r.Scan(&t.ID, &t.Name, &t.Slug, &t.CreatedAt, &t.BranchCount, &t.AgentCount, &t.UserCount)
+		return t, r.Scan(&t.ID, &t.Name, &t.Slug, &t.CreatedAt, &t.BranchCount, &t.AgentCount, &t.UserCount, &t.OfflineGraceSeconds)
 	})
 }
 

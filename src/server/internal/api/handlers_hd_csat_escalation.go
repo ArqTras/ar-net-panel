@@ -34,14 +34,14 @@ func bumpHDPriority(cur string) string {
 func (s *Server) handleHDTicketCSAT(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	var req struct {
 		Score   int    `json:"score"`
 		Comment string `json:"comment"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if req.Score < 1 || req.Score > 5 {
@@ -104,7 +104,7 @@ func (s *Server) handleHDTicketCSAT(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHDTicketEscalate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)

@@ -111,7 +111,7 @@ func (s *Server) handleNetworkDevicePatch(w http.ResponseWriter, r *http.Request
 		Meta        json.RawMessage `json:"meta"`
 		TOTPCode    string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {

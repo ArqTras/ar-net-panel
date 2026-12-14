@@ -52,12 +52,12 @@ func (s *Server) handleMobileInventoryAuditCreate(w http.ResponseWriter, r *http
 		Notes    string `json:"notes"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	label := strings.ToLower(strings.TrimSpace(req.Label))
 	if label == "" {
-		writeErr(w, 400, "label_required", "label jest wymagane.")
+		s.writeErrI18n(w, r, 400, "label_required", "validation.label_required", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -65,7 +65,7 @@ func (s *Server) handleMobileInventoryAuditCreate(w http.ResponseWriter, r *http
 		tid = strings.TrimSpace(req.TenantID)
 	}
 	if tid == "" {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	uid := current(r).User.ID

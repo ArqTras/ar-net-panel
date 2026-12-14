@@ -116,12 +116,12 @@ func (s *Server) handleNetworkTrapIngest(w http.ResponseWriter, r *http.Request)
 		OID      string         `json:"oid"`
 		Payload  map[string]any `json:"payload"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	// Validate source_ip when provided.
 	if req.SourceIP != "" && net.ParseIP(req.SourceIP) == nil {
-		writeErr(w, 400, "bad_ip", "source_ip musi być prawidłowym adresem IPv4/IPv6.")
+		s.writeErrI18n(w, r, 400, "bad_ip", "network.bad_source_ip", nil)
 		return
 	}
 	proto := req.Protocol
@@ -254,7 +254,7 @@ func (s *Server) handleNetworkNetflowIngest(w http.ResponseWriter, r *http.Reque
 		BytesOut int64  `json:"bytes_out"`
 		Flows    int64  `json:"flows"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tenantID := strings.TrimSpace(req.TenantID)
@@ -465,7 +465,7 @@ func (s *Server) handleNetworkMIBCreate(w http.ResponseWriter, r *http.Request) 
 			MIBText        string `json:"mib_text"`
 			OIDTree        any    `json:"oid_tree"`
 		}
-		if !decode(w, r, &req) {
+		if !s.decode(w, r, &req) {
 			return
 		}
 		if req.Name != "" {
@@ -590,7 +590,7 @@ func (s *Server) handleNetworkPortMapUpsert(w http.ResponseWriter, r *http.Reque
 		PeerIfName  string `json:"peer_if_name"`
 		Notes       string `json:"notes"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if req.DeviceID == "" {

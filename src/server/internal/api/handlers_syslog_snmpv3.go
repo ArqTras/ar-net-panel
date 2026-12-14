@@ -90,11 +90,11 @@ func (s *Server) handleSyslogIngest(w http.ResponseWriter, r *http.Request) {
 		MsgID    string `json:"msg_id"`
 		Message  string `json:"message"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if req.SourceIP != "" && net.ParseIP(req.SourceIP) == nil {
-		writeErr(w, 400, "bad_ip", "source_ip musi być prawidłowym adresem IPv4/IPv6.")
+		s.writeErrI18n(w, r, 400, "bad_ip", "network.bad_source_ip", nil)
 		return
 	}
 	_, err := s.Store.DB.Exec(r.Context(), `
@@ -156,7 +156,7 @@ func (s *Server) handleSNMPv3CredCreate(w http.ResponseWriter, r *http.Request) 
 		PrivPassphrase string `json:"priv_passphrase"`
 		SecurityLevel  string `json:"security_level"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -218,7 +218,7 @@ func (s *Server) handleSNMPv3CredCreate(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleSNMPv3CredDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -238,7 +238,7 @@ func (s *Server) handleSNMPv3CredDelete(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleInventoryStartupItems(w http.ResponseWriter, r *http.Request) {
 	agentID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(agentID) {
-		writeErr(w, 400, "bad_id", "Nieprawidłowy identyfikator agenta.")
+		s.writeErrI18n(w, r, 400, "bad_id", "common.bad_agent_id", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -317,7 +317,7 @@ func (s *Server) handleFileScanPolicyPut(w http.ResponseWriter, r *http.Request)
 		MaxFileSizeMB   int      `json:"max_file_size_mb"`
 		MaxResults      int      `json:"max_results"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -353,7 +353,7 @@ func (s *Server) handleFileScanPolicyPut(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleAssetAttachmentList(w http.ResponseWriter, r *http.Request) {
 	assetID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(assetID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -361,7 +361,7 @@ func (s *Server) handleAssetAttachmentList(w http.ResponseWriter, r *http.Reques
 	var exists bool
 	_ = s.Store.DB.QueryRow(r.Context(), `SELECT true FROM assets WHERE id=$1::uuid AND ($2='' OR tenant_id=$2::uuid)`, assetID, tid).Scan(&exists)
 	if !exists {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	rows, err := s.Store.DB.Query(r.Context(), `
@@ -393,20 +393,20 @@ func (s *Server) handleAssetAttachmentList(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleAssetAttachmentUpload(w http.ResponseWriter, r *http.Request) {
 	assetID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(assetID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
 	var exists bool
 	_ = s.Store.DB.QueryRow(r.Context(), `SELECT true FROM assets WHERE id=$1::uuid AND ($2='' OR tenant_id=$2::uuid)`, assetID, tid).Scan(&exists)
 	if !exists {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 
 	const maxUpload = 50 << 20 // 50 MB
 	if err := r.ParseMultipartForm(maxUpload); err != nil {
-		writeErr(w, 400, "bad_form", "Błąd parsowania formularza: "+err.Error())
+		s.writeErrI18n(w, r, 400, "bad_form", "common.form_parse_error", map[string]any{"detail": err.Error()})
 		return
 	}
 	file, header, err := r.FormFile("file")
@@ -464,7 +464,7 @@ func (s *Server) handleAssetAttachmentUpload(w http.ResponseWriter, r *http.Requ
 func (s *Server) handleAssetAttachmentDownload(w http.ResponseWriter, r *http.Request) {
 	attID := chi.URLParam(r, "attID")
 	if !reUUID.MatchString(attID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	assetID := chi.URLParam(r, "id")
@@ -495,7 +495,7 @@ func (s *Server) handleAssetAttachmentDelete(w http.ResponseWriter, r *http.Requ
 	attID := chi.URLParam(r, "attID")
 	assetID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(attID) || !reUUID.MatchString(assetID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -506,7 +506,7 @@ func (s *Server) handleAssetAttachmentDelete(w http.ResponseWriter, r *http.Requ
 		WHERE aa.id=$1::uuid AND aa.asset_id=$2::uuid AND ($3='' OR a.tenant_id=$3::uuid)`,
 		attID, assetID, tid).Scan(&storagePath)
 	if err != nil {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	_, err = s.Store.DB.Exec(r.Context(), `DELETE FROM asset_attachments WHERE id=$1::uuid`, attID)
@@ -627,12 +627,12 @@ func (s *Server) handleOfflineScanImport(w http.ResponseWriter, r *http.Request)
 	r.Body = http.MaxBytesReader(w, r.Body, maxSize)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		writeErr(w, 400, "bad_body", "Błąd odczytu pliku.")
+		s.writeErrI18n(w, r, 400, "bad_body", "common.file_read_error", nil)
 		return
 	}
 	var payload map[string]any
 	if err := json.Unmarshal(body, &payload); err != nil {
-		writeErr(w, 400, "bad_json", "Nieprawidłowy format JSON.")
+		s.writeErrI18n(w, r, 400, "bad_json", "common.invalid_json", nil)
 		return
 	}
 	hostname, _ := payload["hostname"].(string)
@@ -732,7 +732,7 @@ func (s *Server) handleDGDevicePolicyPut(w http.ResponseWriter, r *http.Request)
 		BlockCD       bool   `json:"block_cd_dvd"`
 		ADGroupID     string `json:"ad_group_id"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -1116,7 +1116,7 @@ func (s *Server) handleHDCategoryCreate(w http.ResponseWriter, r *http.Request) 
 		Name        string `json:"name"`
 		Description string `json:"description"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -1147,7 +1147,7 @@ func (s *Server) handleHDCategoryCreate(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleHDCategoryDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -1167,15 +1167,15 @@ func (s *Server) handleHDCategoryDelete(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleHDCategoryStaffAdd(w http.ResponseWriter, r *http.Request) {
 	catID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(catID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono kategorii.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.category_not_found", nil)
 		return
 	}
 	var req struct{ UserID string `json:"user_id"` }
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(req.UserID) {
-		writeErr(w, 400, "bad_user_id", "user_id musi być UUID.")
+		s.writeErrI18n(w, r, 400, "bad_user_id", "common.user_id_uuid", nil)
 		return
 	}
 	_, err := s.Store.DB.Exec(r.Context(), `
@@ -1193,7 +1193,7 @@ func (s *Server) handleHDCategoryStaffRemove(w http.ResponseWriter, r *http.Requ
 	catID := chi.URLParam(r, "id")
 	userID := chi.URLParam(r, "userID")
 	if !reUUID.MatchString(catID) || !reUUID.MatchString(userID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	_, err := s.Store.DB.Exec(r.Context(), `
@@ -1252,7 +1252,7 @@ func (s *Server) handleHDKPI(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDesktopNotifyPoll(w http.ResponseWriter, r *http.Request) {
 	agentID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(agentID) {
-		writeErr(w, 400, "bad_id", "Nieprawidłowy identyfikator agenta.")
+		s.writeErrI18n(w, r, 400, "bad_id", "common.bad_agent_id", nil)
 		return
 	}
 	rows, err := s.Store.DB.Query(r.Context(), `

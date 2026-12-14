@@ -1,17 +1,26 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
+using ArNet.Agent;
 
 namespace ArNet.Agent.Update;
 
 /// <summary>Download a package from the panel downloads area and run msiexec / silent EXE.</summary>
 public static class MsiDeployer
 {
+    private static CultureInfo? _culture;
+
+    public static void SetCulture(CultureInfo culture) => _culture = culture;
+
+    private static string R(string key, params object[] args) =>
+        string.Format(_culture ?? CultureInfo.CurrentCulture, Resources.ResourceManager.GetString(key, _culture) ?? key, args);
+
     public static async Task<(bool ok, string log)> RunAsync(Api.AgentApiClient client, JsonElement payload, CancellationToken ct)
     {
         var pkg = payload.TryGetProperty("package", out var p) ? p.GetString() ?? "" : "";
         pkg = Path.GetFileName(pkg);
         if (string.IsNullOrWhiteSpace(pkg))
-            return (false, "package wymagane");
+            return (false, R("Error_InvalidConfiguration", "package required"));
         var args = payload.TryGetProperty("args", out var a) ? a.GetString() ?? "" : "";
 
         var dir = Path.Combine(Path.GetTempPath(), "ArNetDeploy");
@@ -39,12 +48,12 @@ public static class MsiDeployer
                 psi.Arguments = args.Trim();
 
             using var proc = Process.Start(psi);
-            if (proc is null) return (false, "nie uruchomiono procesu");
+            if (proc is null) return (false, R("Updater_Msi_Failed", "process start failed"));
             var stdout = await proc.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
             var stderr = await proc.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
             await proc.WaitForExitAsync(ct).ConfigureAwait(false);
             var ok = proc.ExitCode is 0 or 3010;
-            var msg = $"exit={proc.ExitCode} {stdout} {stderr}".Trim();
+            var msg = R("Updater_Msi_Exit", proc.ExitCode, (stdout + " " + stderr).Trim());
             return (ok, msg.Length > 500 ? msg[..500] : msg);
         }
         catch (Exception ex)

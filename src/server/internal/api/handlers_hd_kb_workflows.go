@@ -52,7 +52,7 @@ func (s *Server) handleHDKBCategoryCreate(w http.ResponseWriter, r *http.Request
 		Name      string `json:"name"`
 		SortOrder int    `json:"sort_order"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -109,14 +109,14 @@ func slugifyASCII(s string) string {
 func (s *Server) handleHDPublicKBRate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono artykułu.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.kb_not_found", nil)
 		return
 	}
 	var req struct {
 		Helpful  bool   `json:"helpful"`
 		VoterKey string `json:"voter_key"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	voter := strings.TrimSpace(req.VoterKey)
@@ -130,7 +130,7 @@ func (s *Server) handleHDPublicKBRate(w http.ResponseWriter, r *http.Request) {
 	_ = s.Store.DB.QueryRow(r.Context(), `
 		SELECT published FROM hd_kb_articles WHERE id=$1::uuid`, id).Scan(&published)
 	if !published {
-		writeErr(w, 404, "not_found", "Nie znaleziono artykułu.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.kb_not_found", nil)
 		return
 	}
 	_, err := s.Store.DB.Exec(r.Context(), `
@@ -268,7 +268,7 @@ func (s *Server) handleHDApprovalWorkflowCreate(w http.ResponseWriter, r *http.R
 			NoteTemplate   string `json:"note_template"`
 		} `json:"steps"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -329,14 +329,14 @@ func (s *Server) handleHDApprovalWorkflowCreate(w http.ResponseWriter, r *http.R
 func (s *Server) handleHDTicketApplyWorkflow(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zgłoszenia.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.ticket_not_found", nil)
 		return
 	}
 	var req struct {
 		WorkflowID string `json:"workflow_id"`
 		TOTPCode   string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	wfID := strings.TrimSpace(req.WorkflowID)

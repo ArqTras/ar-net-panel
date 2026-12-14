@@ -3,6 +3,7 @@
   PublishDir: ArNetAgent.exe, caddy-local-root.crt, opcjonalnie update-publisher.pem.
   SERVER_URL / LICENSE_KEY use fixed placeholders (panel personalizes per tenant on download).
   Optional: -p:DefaultServerPin=…
+  Localization: Strings.wxl (en-US), Strings_pl.wxl (pl-PL)
 -->
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <PropertyGroup>
@@ -16,6 +17,8 @@
     <DefineConstants>ProductVersion=$(ProductVersion);PublishDir=$(PublishDir);DefaultServerUrl=$(DefaultServerUrl);DefaultServerPin=$(DefaultServerPin)</DefineConstants>
     <SuppressValidation>false</SuppressValidation>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Localization: build per-culture MSIs -->
+    <Cultures>en-us;pl-pl</Cultures>
   </PropertyGroup>
 
   <PropertyGroup Condition="Exists('$(PublishDir)update-publisher.pem')">
@@ -27,5 +30,10 @@
     <Compile Include="AgentConfigDlg.wxs" />
     <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
     <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <WixLocalization Include="..\Strings.wxl" />
+    <WixLocalization Include="..\Strings_pl.wxl" />
   </ItemGroup>
 </Project>

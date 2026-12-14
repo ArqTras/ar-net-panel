@@ -244,7 +244,7 @@ func (s *Server) handleNetworkSNMPPackEnsure(w http.ResponseWriter, r *http.Requ
 		DeviceID    string `json:"device_id"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	community := strings.TrimSpace(req.Community)

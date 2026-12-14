@@ -87,7 +87,7 @@ func (s *Server) handleDeviceCheckCreate(w http.ResponseWriter, r *http.Request)
 		Enabled       *bool          `json:"enabled"`
 		TOTPCode      string         `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	kind := strings.ToLower(strings.TrimSpace(req.Kind))
@@ -101,7 +101,7 @@ func (s *Server) handleDeviceCheckCreate(w http.ResponseWriter, r *http.Request)
 		req.IntervalSec = 60
 	}
 	if req.IntervalSec < 15 || req.IntervalSec > 86400 {
-		writeErr(w, 400, "bad_interval", "interval_sec 15–86400")
+		s.writeErrI18n(w, r, 400, "bad_interval", "validation.bad_interval", nil)
 		return
 	}
 	if req.FailThreshold <= 0 {
@@ -159,7 +159,7 @@ func (s *Server) handleCheckPatch(w http.ResponseWriter, r *http.Request) {
 		Enabled       *bool          `json:"enabled"`
 		TOTPCode      string         `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {
@@ -228,7 +228,7 @@ func (s *Server) handleCheckDelete(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 	}
 	if r.ContentLength != 0 {
-		_ = decode(w, r, &req)
+		_ = s.decode(w, r, &req)
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
@@ -306,7 +306,7 @@ func (s *Server) handleCheckRun(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}

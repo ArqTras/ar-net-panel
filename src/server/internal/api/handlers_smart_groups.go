@@ -54,7 +54,7 @@ func (s *Server) handleSmartGroupCreate(w http.ResponseWriter, r *http.Request) 
 		Rules       json.RawMessage `json:"rules"`
 		TOTPCode    string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -65,12 +65,12 @@ func (s *Server) handleSmartGroupCreate(w http.ResponseWriter, r *http.Request) 
 		tid = strings.TrimSpace(req.TenantID)
 	}
 	if !reUUID.MatchString(tid) {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		writeErr(w, 400, "bad_name", "Podaj nazwę grupy.")
+		s.writeErrI18n(w, r, 400, "bad_name", "smart_groups.name_required", nil)
 		return
 	}
 	rules := []byte("{}")
@@ -106,7 +106,7 @@ func (s *Server) handleSmartGroupUpdate(w http.ResponseWriter, r *http.Request) 
 		Rules       *json.RawMessage `json:"rules"`
 		TOTPCode    string           `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -146,7 +146,7 @@ func (s *Server) handleSmartGroupDelete(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -224,7 +224,7 @@ func (s *Server) handleActivityUsersMerge(w http.ResponseWriter, r *http.Request
 		Display   string   `json:"display_name"`
 		TOTPCode  string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -235,7 +235,7 @@ func (s *Server) handleActivityUsersMerge(w http.ResponseWriter, r *http.Request
 		tid = strings.TrimSpace(req.TenantID)
 	}
 	if !reUUID.MatchString(tid) {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	canon := strings.TrimSpace(req.Canonical)

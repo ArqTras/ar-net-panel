@@ -1,8 +1,10 @@
 using System.Drawing;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
+using ArNet.Agent;
 
 namespace ArNet.AgentTray;
 
@@ -18,6 +20,19 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        // Initialize culture from system UI language
+        var culture = CultureInfo.CurrentUICulture;
+        if (culture.TwoLetterISOLanguageName.Equals("pl", StringComparison.OrdinalIgnoreCase))
+        {
+            Thread.CurrentThread.CurrentUICulture = new CultureInfo("pl-PL");
+            Thread.CurrentThread.CurrentCulture = new CultureInfo("pl-PL");
+        }
+        else
+        {
+            Thread.CurrentThread.CurrentUICulture = new CultureInfo("en-US");
+            Thread.CurrentThread.CurrentCulture = new CultureInfo("en-US");
+        }
+        
         using var mutex = new Mutex(initiallyOwned: true, InstanceMutexName, out var createdNew);
         if (!createdNew)
             return; // already running in this user session — exit quietly
@@ -36,10 +51,9 @@ internal static class Program
     {
         private readonly NotifyIcon _icon;
         private readonly System.Windows.Forms.Timer _poll;
-        private string _status = "Łączenie z agentem…";
+        private string _status = "";
         private string _version = "";
-        private string _notice =
-            "Ta stacja jest monitorowana przez Ar-Net Control Panel. Aktywność, WWW, aplikacje, USB i zdalny dostęp mogą być rejestrowane.";
+        private string _notice = "";
         private bool _showNotice = true;
         private bool _allowMute;
         private bool _showBlockToasts = true;
@@ -49,9 +63,12 @@ internal static class Program
 
         public TrayApp()
         {
+            _status = Resources.Tray_Connecting_Status;
+            _notice = Resources.Tray_Notice_Default;
+            
             _icon = new NotifyIcon
             {
-                Text = "Ar-Net Agent",
+                Text = Resources.Tray_Tooltip,
                 Visible = true,
                 Icon = LoadIcon(),
                 ContextMenuStrip = BuildMenu(),
@@ -69,25 +86,24 @@ internal static class Program
         private ContextMenuStrip BuildMenu()
         {
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Status", null, (_, _) => ShowStatus());
-            menu.Items.Add("Ostatni komunikat", null, (_, _) =>
+            menu.Items.Add(Resources.Tray_Menu_Status, null, (_, _) => ShowStatus());
+            menu.Items.Add(Resources.Tray_Menu_LastMessage, null, (_, _) =>
             {
-                var t = string.IsNullOrWhiteSpace(_lastMessage) ? "(brak)" : _lastMessage;
-                MessageBox.Show(t, "Ar-Net — komunikat", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                var t = string.IsNullOrWhiteSpace(_lastMessage) ? Resources.Tray_LastMessage_None : _lastMessage;
+                MessageBox.Show(t, Resources.Tray_HelpDesk_Balloon_Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
-            menu.Items.Add("O programie", null, (_, _) =>
+            menu.Items.Add(Resources.Tray_Menu_About, null, (_, _) =>
             {
                 MessageBox.Show(
-                    "Ar-Net Agent Tray\nWersja agenta: " + (_version.Length > 0 ? _version : "?") +
-                    "\n\nStacja jest objęta monitoringiem Ar-Net Control Panel.",
-                    "O programie", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    string.Format(Resources.Tray_About_Message, _version.Length > 0 ? _version : "?"),
+                    Resources.Tray_About_Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Wycisz tipy do jutra", null, (_, _) =>
+            menu.Items.Add(Resources.Tray_Menu_MuteUntilTomorrow, null, (_, _) =>
             {
                 if (!_allowMute)
                 {
-                    MessageBox.Show("Wyciszanie tipów jest wyłączone przez politykę panelu.", "Ar-Net",
+                    MessageBox.Show(Resources.Toast_MuteDisabledByPolicy, Resources.Tray_Tooltip,
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
@@ -95,7 +111,7 @@ internal static class Program
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(MutePath)!);
                     File.WriteAllText(MutePath, DateTime.UtcNow.Date.AddDays(1).ToString("o"));
-                    Balloon("Tipy wyciszone do jutra.");
+                    Balloon(Resources.Toast_MutedUntilTomorrow);
                 }
                 catch { /* ignore */ }
             });
@@ -107,7 +123,7 @@ internal static class Program
             if (_noticeShown || !_showNotice) return;
             if (IsMuted()) return;
             _noticeShown = true;
-            Balloon(_notice, "Ar-Net — monitoring stanowiska");
+            Balloon(_notice, Resources.Tray_Notice_Balloon_Title);
         }
 
         private static bool IsMuted()
@@ -122,11 +138,11 @@ internal static class Program
             catch { return false; }
         }
 
-        private void Balloon(string text, string title = "Ar-Net Agent")
+        private void Balloon(string text, string title = "")
         {
             try
             {
-                _icon.BalloonTipTitle = title;
+                _icon.BalloonTipTitle = string.IsNullOrWhiteSpace(title) ? Resources.Toast_Agent : title;
                 _icon.BalloonTipText = text.Length > 250 ? text[..250] + "…" : text;
                 _icon.BalloonTipIcon = ToolTipIcon.Info;
                 _icon.ShowBalloonTip(8000);
@@ -136,8 +152,8 @@ internal static class Program
 
         private void ShowStatus()
         {
-            MessageBox.Show(_status + (_version.Length > 0 ? "\nWersja: " + _version : ""),
-                "Ar-Net Agent — status", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(_status + (_version.Length > 0 ? "\n" + string.Format(Resources.Tray_About_Message, _version) : ""),
+                Resources.Tray_Status_Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private async Task PollAsync()
@@ -170,7 +186,7 @@ internal static class Program
                 if (root.TryGetProperty("show_block_toasts", out var sb)) _showBlockToasts = sb.ValueKind != JsonValueKind.False;
                 if (root.TryGetProperty("show_remote_balloon", out var rb)) _showRemoteBalloon = rb.ValueKind != JsonValueKind.False;
                 _icon.Visible = showTray;
-                _icon.Text = "Ar-Net Agent" + (_version.Length > 0 ? " " + _version : "");
+                _icon.Text = Resources.Tray_Tooltip + (_version.Length > 0 ? " " + _version : "");
                 MaybeShowMonitoringNotice();
 
                 if (root.TryGetProperty("events", out var ev) && ev.ValueKind == JsonValueKind.Array)
@@ -183,11 +199,11 @@ internal static class Program
                         _lastMessage = text;
                         if (kind is "block_app" or "dataguard" or "file_ext")
                         {
-                            if (_showBlockToasts && !IsMuted()) Balloon(text, "Ar-Net — blokada");
+                            if (_showBlockToasts && !IsMuted()) Balloon(text, Resources.Tray_Block_Balloon_Title);
                         }
                         else if (kind is "remote_start" or "remote_end")
                         {
-                            if (_showRemoteBalloon && !IsMuted()) Balloon(text, "Ar-Net — pulpit zdalny");
+                            if (_showRemoteBalloon && !IsMuted()) Balloon(text, Resources.Tray_Remote_Balloon_Title);
                         }
                         else if (kind is "hd_message")
                         {
@@ -195,18 +211,18 @@ internal static class Program
                             var id = e.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
                             if (requireAck)
                             {
-                                var r = MessageBox.Show(text + "\n\nPotwierdź odczytanie komunikatu.",
-                                    "Ar-Net HelpDesk", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                var r = MessageBox.Show(text + "\n\n" + Resources.Tray_HelpDesk_Ack_Message,
+                                    Resources.Tray_HelpDesk_Balloon_Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                                 if (r == DialogResult.OK && id.Length > 0)
                                     await SendAckAsync(id).ConfigureAwait(true);
                             }
-                            else if (!IsMuted()) Balloon(text, "Ar-Net HelpDesk");
+                            else if (!IsMuted()) Balloon(text, Resources.Tray_HelpDesk_Balloon_Title);
                         }
                         else if (kind is "balloon")
                         {
                             var balloonTitle = e.TryGetProperty("title", out var bt)
-                                ? bt.GetString() ?? "Ar-Net Agent"
-                                : "Ar-Net Agent";
+                                ? bt.GetString() ?? Resources.Toast_Agent
+                                : Resources.Toast_Agent;
                             if (!IsMuted()) Balloon(text, balloonTitle);
                         }
                         else if (!IsMuted()) Balloon(text);
@@ -215,7 +231,7 @@ internal static class Program
             }
             catch
             {
-                _status = "Agent niedostępny (usługa zatrzymana lub startuje)";
+                _status = Resources.Tray_AgentUnavailable_Status;
             }
         }
 

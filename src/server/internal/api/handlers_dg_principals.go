@@ -66,7 +66,7 @@ func (s *Server) handleDGDevicePrincipalPut(w http.ResponseWriter, r *http.Reque
 		DenyWriteRemovable bool  `json:"deny_write_removable"`
 		TOTPCode          string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -119,7 +119,7 @@ func (s *Server) handleDGDevicePrincipalDelete(w http.ResponseWriter, r *http.Re
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}

@@ -135,7 +135,7 @@ func (s *Server) handleAgentFileList(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 		WaitSec  int    `json:"wait_sec"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	path := strings.TrimSpace(req.Path)
@@ -197,12 +197,12 @@ func (s *Server) handleAgentFileGet(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 		WaitSec  int    `json:"wait_sec"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	path := strings.TrimSpace(req.Path)
 	if path == "" || strings.Contains(path, "..") {
-		writeErr(w, 400, "bad_path", "Podaj ścieżkę pliku na hoście (bez '..').")
+		s.writeErrI18n(w, r, 400, "bad_path", "remote.bad_path", nil)
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -211,7 +211,7 @@ func (s *Server) handleAgentFileGet(w http.ResponseWriter, r *http.Request) {
 	}
 	name := winPathBase(path)
 	if name == "" || name == "." || name == ".." {
-		writeErr(w, 400, "bad_filename", "Nieprawidłowa nazwa pliku.")
+		s.writeErrI18n(w, r, 400, "bad_filename", "remote.bad_filename", nil)
 		return
 	}
 	s.cancelStaleInteractiveCommands(r.Context(), id)
@@ -279,7 +279,7 @@ func (s *Server) handleAgentFilePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseMultipartForm(maxAgentHostFileBytes); err != nil {
-		writeErr(w, 400, "bad_multipart", "Nie udało się odczytać pliku (max 256 MiB).")
+		s.writeErrI18n(w, r, 400, "bad_multipart", "remote.file_too_large", nil)
 		return
 	}
 	if !s.reauth(w, r, r.FormValue("totp_code")) {
@@ -292,13 +292,13 @@ func (s *Server) handleAgentFilePut(w http.ResponseWriter, r *http.Request) {
 	}
 	file, hdr, err := r.FormFile("file")
 	if err != nil {
-		writeErr(w, 400, "file_required", "Pole 'file' jest wymagane.")
+		s.writeErrI18n(w, r, 400, "file_required", "remote.file_required", nil)
 		return
 	}
 	defer file.Close()
 	name := winPathBase(hdr.Filename)
 	if name == "" || name == "." || name == ".." {
-		writeErr(w, 400, "bad_filename", "Nieprawidłowa nazwa pliku.")
+		s.writeErrI18n(w, r, 400, "bad_filename", "remote.bad_filename", nil)
 		return
 	}
 	hostPath := strings.TrimRight(destDir, `/\`) + `\` + name
@@ -335,7 +335,7 @@ func (s *Server) handleAgentFilePut(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.Store.DB.Exec(r.Context(), `
 			UPDATE agent_file_transfers SET status='failed', error='too large or IO', finished_at=now()
 			WHERE id=$1::uuid`, xferID)
-		writeErr(w, 400, "too_large", "Plik przekracza limit 256 MiB.")
+		s.writeErrI18n(w, r, 400, "too_large", "remote.file_exceeds_limit", nil)
 		return
 	}
 	_, _ = s.Store.DB.Exec(r.Context(), `
@@ -443,12 +443,12 @@ func (s *Server) handleAgentFileTransferDownload(w http.ResponseWriter, r *http.
 		return
 	}
 	if status != "done" || storage == "" {
-		writeErr(w, 409, "not_ready", "Plik jeszcze niedostępny (status: "+status+").")
+		s.writeErrI18n(w, r, 409, "not_ready", "remote.file_not_ready", map[string]any{"detail": status})
 		return
 	}
 	f, err := os.Open(storage)
 	if err != nil {
-		writeErr(w, 404, "missing_file", "Plik usunięty z dysku panelu.")
+		s.writeErrI18n(w, r, 404, "missing_file", "remote.missing_file", nil)
 		return
 	}
 	defer f.Close()
@@ -467,7 +467,7 @@ func (s *Server) handleAgentServiceControl(w http.ResponseWriter, r *http.Reques
 		Action   string `json:"action"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	svc := strings.TrimSpace(req.Service)

@@ -20,7 +20,7 @@ var reMAC = regexp.MustCompile(`(?i)^([0-9a-f]{2}([-:])){5}[0-9a-f]{2}$|^([0-9a-
 func (s *Server) handleAgentPower(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.CmdSigner == nil {
-			writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+			s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 			return
 		}
 		id := chi.URLParam(r, "id")
@@ -34,7 +34,7 @@ func (s *Server) handleAgentPower(action string) http.HandlerFunc {
 			Comment    string `json:"comment"`
 			TOTPCode   string `json:"totp_code"`
 		}
-		if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+		if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 			return
 		}
 		if !s.agentInScope(w, r, id) {
@@ -89,7 +89,7 @@ func (s *Server) handleAgentWakeOnLan(w http.ResponseWriter, r *http.Request) {
 		MAC      string `json:"mac"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if !s.agentInScope(w, r, id) {

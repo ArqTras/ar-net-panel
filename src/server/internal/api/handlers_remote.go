@@ -24,7 +24,7 @@ func (s *Server) handleRemoteStart(w http.ResponseWriter, r *http.Request) {
 		MonitorIndex   int    `json:"monitor_index"`
 		MultiAdmin     bool   `json:"multi_admin"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(agentID) {
@@ -294,7 +294,7 @@ func (s *Server) handleRemoteInput(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Events []remotedesk.InputEvent `json:"events"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if len(req.Events) > 100 {

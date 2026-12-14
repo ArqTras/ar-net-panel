@@ -72,6 +72,11 @@ type Config struct {
 	RelayEnabled bool
 	// IMAPPollEnabled enables the background IMAP → HelpDesk ticket poller.
 	IMAPPollEnabled bool
+
+	// I18nEnabled enables internationalization support (feature flag for gradual rollout).
+	I18nEnabled bool
+	// DefaultLang is the default language code (en, pl).
+	DefaultLang string
 }
 
 func env(k, def string) string {
@@ -127,6 +132,12 @@ func DecodeKey(s string) ([]byte, error) {
 }
 
 // Load reads the configuration. needMasterKey=false for commands that do not touch secrets.
+// isProduction returns true if we're running in production (not demo mode).
+func isProduction(c *Config) bool {
+	return !c.DemoData
+}
+
+// Load reads the configuration. needMasterKey=false for commands that do not touch secrets.
 func Load(needMasterKey bool) (*Config, error) {
 	c := &Config{
 		Listen:      env("ARNET_LISTEN", "127.0.0.1:8080"),
@@ -148,6 +159,12 @@ func Load(needMasterKey bool) (*Config, error) {
 	if c.DBDSN == "" {
 		return nil, fmt.Errorf("config: ARNET_DB_DSN (or ARNET_DB_DSN_FILE) is required")
 	}
+	// Enforce sslmode=require or verify-full for production DB connections
+	if isProduction(c) {
+		if err := enforceSSLMode(c.DBDSN); err != nil {
+			return nil, err
+		}
+	}
 	if c.DBPassword, err = secret("ARNET_DB_PASSWORD", "db-password"); err != nil {
 		return nil, err
 	}
@@ -166,6 +183,10 @@ func Load(needMasterKey bool) (*Config, error) {
 	if c.BootstrapPanel, err = ipallow.ParseCIDRs(env("ARNET_BOOTSTRAP_PANEL_CIDRS", "")); err != nil {
 		return nil, fmt.Errorf("ARNET_BOOTSTRAP_PANEL_CIDRS: %w", err)
 	}
+	// Require BootstrapPanel CIDRs in production
+	if isProduction(c) && len(c.BootstrapPanel) == 0 {
+		return nil, fmt.Errorf("config: ARNET_BOOTSTRAP_PANEL_CIDRS is required in production (fail-closed). Set via env or ARNET_BOOTSTRAP_PANEL_CIDRS_FILE")
+	}
 	if c.BootstrapAgent, err = ipallow.ParseCIDRs(env("ARNET_BOOTSTRAP_AGENT_CIDRS", "")); err != nil {
 		return nil, fmt.Errorf("ARNET_BOOTSTRAP_AGENT_CIDRS: %w", err)
 	}
@@ -177,10 +198,18 @@ func Load(needMasterKey bool) (*Config, error) {
 	if (c.AgentCACertFile == "") != (c.AgentCAKeyFile == "") {
 		return nil, fmt.Errorf("config: set both ARNET_AGENT_CA_CERT_FILE and ARNET_AGENT_CA_KEY_FILE (or neither)")
 	}
+	// Require Agent CA cert and key in production
+	if isProduction(c) && (c.AgentCACertFile == "" || c.AgentCAKeyFile == "") {
+		return nil, fmt.Errorf("config: ARNET_AGENT_CA_CERT_FILE and ARNET_AGENT_CA_KEY_FILE are required in production (fail-closed). Set both via env or _FILE variants")
+	}
 	c.AgentServerPin = strings.ToLower(env("ARNET_AGENT_SERVER_PIN", ""))
 	c.AgentDistDir = env("ARNET_AGENT_DIST_DIR", "/opt/arnet/downloads")
 	c.CaddyRootCrt = env("ARNET_CADDY_ROOT_CRT", "/opt/arnet/caddy-local-root.crt")
 	c.CommandSignKeyFile = env("ARNET_COMMAND_SIGN_KEY_FILE", "")
+	// Require CommandSignKeyFile in production
+	if isProduction(c) && c.CommandSignKeyFile == "" {
+		return nil, fmt.Errorf("config: ARNET_COMMAND_SIGN_KEY_FILE is required in production (fail-closed). Set via env or ARNET_COMMAND_SIGN_KEY_FILE_FILE")
+	}
 	c.UploadDir = env("ARNET_UPLOAD_DIR", "/var/lib/arnet/uploads")
 	c.AlertLogFile = env("ARNET_ALERT_LOG_FILE", "/var/log/arnet-alerts.log")
 	c.SyslogListen = env("ARNET_SYSLOG_LISTEN", "")
@@ -191,6 +220,8 @@ func Load(needMasterKey bool) (*Config, error) {
 	c.SFlowListen = env("ARNET_SFLOW_LISTEN", "")
 	c.RelayEnabled = envBool("ARNET_RELAY_ENABLED", false)
 	c.IMAPPollEnabled = envBool("ARNET_IMAP_POLL_ENABLED", false)
+	c.I18nEnabled = envBool("ARNET_I18N_ENABLED", false)
+	c.DefaultLang = env("ARNET_DEFAULT_LANG", "en")
 	if needMasterKey {
 		mk, err := secret("ARNET_MASTER_KEY", "master-key")
 		if err != nil {
@@ -203,5 +234,53 @@ func Load(needMasterKey bool) (*Config, error) {
 			return nil, err
 		}
 	}
+	// Validate master key format/validity even for CLI commands (needMasterKey=false)
+	if !needMasterKey {
+		mk, err := secret("ARNET_MASTER_KEY", "master-key")
+		if err != nil {
+			return nil, err
+		}
+		if mk != "" {
+			if _, err := DecodeKey(mk); err != nil {
+				return nil, fmt.Errorf("config: invalid ARNET_MASTER_KEY: %w", err)
+			}
+		}
+	}
 	return c, nil
+}
+
+// enforceSSLMode parses the DSN and ensures sslmode=require or verify-full is set for production.
+// Allows override via ARNET_DB_SSLMODE=disable for local development only.
+func enforceSSLMode(dsn string) error {
+	// Check for explicit override for local dev
+	sslModeOverride := strings.ToLower(strings.TrimSpace(os.Getenv("ARNET_DB_SSLMODE")))
+	if sslModeOverride == "disable" || sslModeOverride == "allow" || sslModeOverride == "prefer" {
+		// Only allow insecure modes if explicitly set via env (for local dev)
+		return nil
+	}
+	// Parse DSN to check sslmode
+	// DSN format: postgres://user:pass@host:port/dbname?sslmode=require&...
+	// or: host=... port=... dbname=... user=... password=... sslmode=...
+	lowerDSN := strings.ToLower(dsn)
+	// Check if sslmode is explicitly set in DSN
+	sslmodeIdx := strings.Index(lowerDSN, "sslmode=")
+	if sslmodeIdx >= 0 {
+		// Extract the sslmode value
+		rest := lowerDSN[sslmodeIdx+len("sslmode="):]
+		// Value ends at & or end of string
+		endIdx := strings.Index(rest, "&")
+		var sslmode string
+		if endIdx >= 0 {
+			sslmode = rest[:endIdx]
+		} else {
+			sslmode = rest
+		}
+		sslmode = strings.TrimSpace(sslmode)
+		if sslmode == "require" || sslmode == "verify-full" || sslmode == "verify-ca" {
+			return nil
+		}
+		return fmt.Errorf("config: ARNET_DB_DSN has sslmode=%q; production requires sslmode=require, verify-full, or verify-ca (or set ARNET_DB_SSLMODE=disable for local dev only)", sslmode)
+	}
+	// No sslmode in DSN - require it for production
+	return fmt.Errorf("config: ARNET_DB_DSN must include sslmode=require or verify-full for production (or set ARNET_DB_SSLMODE=disable for local dev only)")
 }

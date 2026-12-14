@@ -77,7 +77,7 @@ func (s *Server) handleADConnectorCreate(w http.ResponseWriter, r *http.Request)
 		Secret   string `json:"secret"` // plaintext; we encrypt and store
 		BaseDN   string `json:"base_dn"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -376,7 +376,7 @@ func (s *Server) handleDataGuardACLCreate(w http.ResponseWriter, r *http.Request
 		Scope         string   `json:"scope"` // removable|shares|all
 		ApplyOnLogon  bool     `json:"apply_on_logon"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, bid := requestScope(r)
@@ -475,7 +475,7 @@ func (s *Server) handleDataGuardACLPatch(w http.ResponseWriter, r *http.Request)
 		ClearGroup   bool   `json:"clear_ad_group"`
 		ApplyOnLogon *bool  `json:"apply_on_logon"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	var tenantID, branchID, adGroupID string

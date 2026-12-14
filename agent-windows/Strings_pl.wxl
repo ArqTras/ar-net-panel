@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="pl-pl" Codepage="1250" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <!-- Ar-Net Agent MSI - Polish Localization -->
+  
+  <!-- Standard WiX UI strings -->
+  <String Id="WixUIBack" Overridable="yes">Wstecz</String>
+  <String Id="WixUINext" Overridable="yes">Dalej</String>
+  <String Id="WixUICancel" Overridable="yes">Anuluj</String>
+  <String Id="WixUIFinish" Overridable="yes">Zakończ</String>
+  <String Id="WixUIInstall" Overridable="yes">Instaluj</String>
+  <String Id="WixUIChange" Overridable="yes">Zmień</String>
+  <String Id="WixUIRemove" Overridable="yes">Usuń</String>
+  <String Id="WixUIRepair" Overridable="yes">Napraw</String>
+  <String Id="WixUIExit" Overridable="yes">Wyjdź</String>
+  <String Id="WixUIPrint" Overridable="yes">Drukuj</String>
+  <String Id="WixUIBrowse" Overridable="yes">Przeglądaj…</String>
+  <String Id="WixUIDiskPrompt" Overridable="yes">Włóż dysk:</String>
+  <String Id="WixUIFileInUseTitle" Overridable="yes">Pliki w użyciu</String>
+  <String Id="WixUIFileInUseText" Overridable="yes">Następujące aplikacje używają plików, które muszą zostać zaktualizowane przez ten instalator. Zamknij aplikacje i kliknij Ponów, aby kontynuować. Kliknij Anuluj, aby wyjść.</String>
+  <String Id="WixUIFileInUseRetry" Overridable="yes">Ponów</String>
+  <String Id="WixUIFileInUseIgnore" Overridable="yes">Ignoruj</String>
+  <String Id="WixUIErrorTitle" Overridable="yes">Błąd</String>
+  <String Id="WixUIErrorText" Overridable="yes">Wystąpił błąd.</String>
+  <String Id="WixUIFatalErrorTitle" Overridable="yes">Błąd krytyczny</String>
+  <String Id="WixUIFatalErrorText" Overridable="yes">Wystąpił błąd krytyczny podczas instalacji.</String>
+  <String Id="WixUIOutOfDiskTitle" Overridable="yes">Brak miejsca na dysku</String>
+  <String Id="WixUIOutOfDiskText" Overridable="yes">Niewystarczająca ilość miejsca na dysku.</String>
+  <String Id="WixUIOutOfNoRbFolderTitle" Overridable="yes">Nie znaleziono folderu</String>
+  <String Id="WixUIOutOfNoRbFolderText" Overridable="yes">Folder nie istnieje.</String>
+  <String Id="WixUIPathNotValidTitle" Overridable="yes">Nieprawidłowa ścieżka</String>
+  <String Id="WixUIPathNotValidText" Overridable="yes">Ścieżka jest nieprawidłowa.</String>
+  <String Id="WixUIRegistryAccessErrorTitle" Overridable="yes">Błąd dostępu do rejestru</String>
+  <String Id="WixUIRegistryAccessErrorText" Overridable="yes">Nie można uzyskać dostępu do rejestru.</String>
+  <String Id="WixUISourceNotValidTitle" Overridable="yes">Nieprawidłowe źródło</String>
+  <String Id="WixUISourceNotValidText" Overridable="yes">Źródło jest nieprawidłowe.</String>
+  <String Id="WixUIUserExitTitle" Overridable="yes">Anulowano przez użytkownika</String>
+  <String Id="WixUIUserExitText" Overridable="yes">Instalacja została anulowana przez użytkownika.</String>
+  <String Id="WixUIAdminRequiredTitle" Overridable="yes">Wymagany administrator</String>
+  <String Id="WixUIAdminRequiredText" Overridable="yes">Do zainstalowania tej aplikacji wymagane są uprawnienia administratora.</String>
+  <String Id="WixUILicenseAgreementTitle" Overridable="yes">Umowa licencyjna</String>
+  <String Id="WixUILicenseAgreementText" Overridable="yes">Proszę uważnie przeczytać następującą umowę licencyjną.</String>
+  <String Id="WixUILicenseAgreementAccept" Overridable="yes">Akceptuję warunki umowy licencyjnej</String>
+  <String Id="WixUILicenseAgreementDecline" Overridable="yes">Nie akceptuję warunków umowy licencyjnej</String>
+
+  <!-- Ar-Net Agent Custom Strings -->
+  <String Id="ArNetAgent_ProductName" Overridable="yes">Ar-Net Agent</String>
+  <String Id="ArNetAgent_Manufacturer" Overridable="yes">Ar-Net</String>
+  <String Id="ArNetAgent_Description" Overridable="yes">Ar-Net Control Panel — agent Windows (mTLS wychodzący :9443)</String>
+  <String Id="ArNetAgent_UpgradeError" Overridable="yes">Zainstalowana jest nowsza wersja agenta Ar-Net.</String>
+  <String Id="ArNetAgent_LaunchCondition" Overridable="yes">Podaj SERVER_URL=https://HOST:9443 i LICENSE_KEY=AR-… (lub ENROLL_TOKEN) przy pierwszej instalacji, lub uruchom MSI bez /qn.</String>
+  <String Id="ArNetAgent_ServiceDescription" Overridable="yes">Ar-Net Control Panel — agent {0} (heartbeat, inwentaryzacja; połączenia wyłącznie wychodzące mTLS :9443).</String>
+  <String Id="ArNetAgent_CloseApp" Overridable="yes">Ar-Net Agent Tray jest uruchomiony. Zamknij go, aby kontynuować instalację.</String>
+
+  <!-- Agent Configuration Dialog -->
+  <String Id="ArNetAgent_ConfigDialog_Title" Overridable="yes">Ar-Net Agent - Konfiguracja</String>
+  <String Id="ArNetAgent_Welcome_Title" Overridable="yes">Połącz z panelem Ar-Net</String>
+  <String Id="ArNetAgent_Welcome_Description" Overridable="yes">Wprowadź adres panelu i klucz LICENSE_KEY (AR-...) z Panel - About / Clients.</String>
+  <String Id="ArNetAgent_Label_ServerUrl" Overridable="yes">Adres panelu (https://HOST:9443):</String>
+  <String Id="ArNetAgent_Label_LicenseKey" Overridable="yes">Klucz licencyjny produktu (AR-XXXXX-...):</String>
+  <String Id="ArNetAgent_Label_EnrollToken" Overridable="yes">Token rejestracji (opcjonalnie):</String>
+  <String Id="ArNetAgent_Label_ServerPin" Overridable="yes">Pin serwera SHA-256 (opcjonalnie):</String>
+  <String Id="ArNetAgent_Label_UseTpm" Overridable="yes">Użyj TPM / klucza nieeksportowalnego (zalecane)</String>
+  <String Id="ArNetAgent_ErrorDialog_Title" Overridable="yes">Ar-Net Agent</String>
+  <String Id="ArNetAgent_ErrorDialog_Message" Overridable="yes">Wprowadź adres panelu (https://HOST:9443) i LICENSE_KEY AR-... (lub token rejestracji). Nie wymagane przy aktualizacji.</String>
+  <String Id="ArNetAgent_ErrorDialog_OK" Overridable="yes">OK</String>
+</WixLocalization>

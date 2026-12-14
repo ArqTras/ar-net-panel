@@ -26,7 +26,7 @@ func (s *Server) ticketInScope(tx pgx.Tx, r *http.Request, ticketID, tid string)
 func (s *Server) handleHDTicketWatchersList(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -61,14 +61,14 @@ func (s *Server) handleHDTicketWatchersList(w http.ResponseWriter, r *http.Reque
 func (s *Server) handleHDTicketWatcherAdd(w http.ResponseWriter, r *http.Request) {
 	ticketID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(ticketID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
 		UserID   string `json:"user_id"`
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	tid, _ := requestScope(r)
 	uid := strings.TrimSpace(req.UserID)
 	if uid == "" {
@@ -103,7 +103,7 @@ func (s *Server) handleHDTicketWatcherRemove(w http.ResponseWriter, r *http.Requ
 	ticketID := chi.URLParam(r, "id")
 	userID := chi.URLParam(r, "userID")
 	if !reUUID.MatchString(ticketID) || !reUUID.MatchString(userID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)

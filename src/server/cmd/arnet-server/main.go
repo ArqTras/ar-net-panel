@@ -119,6 +119,10 @@ func migrate() error {
 	if err != nil {
 		return err
 	}
+	// Block ARNET_DEMO_DATA=true in production builds
+	if cfg.DemoData && isProductionBuild() {
+		return fmt.Errorf("ARNET_DEMO_DATA=true is not allowed in production builds (use BUILD_TAG=development for local testing)")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	applied, err := store.Migrate(ctx, cfg.MigrateDSN, cfg.MigratePassword)
@@ -147,6 +151,11 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	// Block ARNET_DEMO_DATA=true in production builds
+	if cfg.DemoData && isProductionBuild() {
+		return fmt.Errorf("ARNET_DEMO_DATA=true is not allowed in production builds (use BUILD_TAG=development for local testing)")
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if cfg.AutoMigrate {
@@ -212,6 +221,12 @@ func serve() error {
 		slog.Info("Cloud Relay dial-out enabled (ARNET_RELAY_ENABLED) — remotedesk prefers agent outbound WS")
 	}
 	_ = (&audit.Logger{DB: st.DB}).Record(ctx, audit.Entry{ActorType: "system", ActorID: "arnet-server", Action: "system.start", Result: "ok", Details: map[string]any{"version": version, "demo": cfg.DemoData}})
+
+	// Start nonce cleanup job for persistent nonce store
+	if ns := srv.Agents.NonceStore; ns != nil {
+		ns.StartCleanup(ctx)
+		defer ns.StopCleanup()
+	}
 
 	panel := &http.Server{Addr: cfg.Listen, Handler: srv.PanelHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 64 << 10}
 	agent := &http.Server{Addr: cfg.AgentListen, Handler: srv.AgentHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 64 << 10}
@@ -512,6 +527,10 @@ func worker() error {
 	if err != nil {
 		return err
 	}
+	// Block ARNET_DEMO_DATA=true in production builds
+	if cfg.DemoData && isProductionBuild() {
+		return fmt.Errorf("ARNET_DEMO_DATA=true is not allowed in production builds (use BUILD_TAG=development for local testing)")
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	st, err := openStore(ctx, cfg)
@@ -533,6 +552,13 @@ func worker() error {
 	} else {
 		slog.Warn("ARNET_COMMAND_SIGN_KEY_FILE not set — worker cannot sign agent commands")
 	}
+
+	// Start nonce cleanup job for persistent nonce store
+	if ns := srv.Agents.NonceStore; ns != nil {
+		ns.StartCleanup(ctx)
+		defer ns.StopCleanup()
+	}
+
 	startBackground(ctx, srv, st)
 	health := &http.Server{
 		Addr: cfg.Listen,

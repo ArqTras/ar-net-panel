@@ -128,7 +128,7 @@ func (s *Server) handleServerSMTPPut(w http.ResponseWriter, r *http.Request) {
 		OAuthRefreshToken  *string  `json:"oauth_refresh_token"`
 		TOTPCode           string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 
@@ -376,7 +376,7 @@ func (s *Server) handleServerSMTPTest(w http.ResponseWriter, r *http.Request) {
 		To       string `json:"to"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	v, sec, err := s.loadServerSMTPFull(r.Context())

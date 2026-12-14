@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -20,22 +21,21 @@ internal static class UserConsent
     /// Ask the console / active session user to allow remote desktop. Returns false on timeout or No.
     /// When no interactive session exists, returns true (kiosk / no user to ask).
     /// </summary>
-    public static bool RequestRemoteDesktop(string? operatorHint, ILogger? log)
+    public static bool RequestRemoteDesktop(string? operatorHint, ILogger? log, CultureInfo? culture = null)
     {
         if (!OperatingSystem.IsWindows()) return true;
 
         var sessionId = WTSGetActiveConsoleSessionId();
         if (sessionId == 0xFFFFFFFF)
         {
-            log?.LogInformation("Remote consent: no console session — allowing");
+            log?.LogInformation(GetString("Consent_NoSession_Allow", culture));
             return true;
         }
 
-        var title = "Ar-Net — dostęp zdalny";
-        var who = string.IsNullOrWhiteSpace(operatorHint) ? "operator panelu" : operatorHint.Trim();
-        var message =
-            $"Operator „{who}” chce połączyć się ze zdalnym pulpitem tego komputera.\n\n" +
-            "Czy zezwalasz na połączenie?\n(Brak odpowiedzi w 60 s = odmowa.)";
+        var title = GetString("Consent_RemoteDesktop_Title", culture);
+        var who = string.IsNullOrWhiteSpace(operatorHint) ? GetString("Consent_Operator_Default", culture) : operatorHint.Trim();
+        var message = string.Format(culture ?? CultureInfo.CurrentCulture,
+            GetString("Consent_RemoteDesktop_Message", culture), who);
 
         var ok = WTSSendMessage(
             IntPtr.Zero,
@@ -52,7 +52,7 @@ internal static class UserConsent
         if (!ok)
         {
             var err = Marshal.GetLastWin32Error();
-            log?.LogWarning("Remote consent: WTSSendMessage failed win32={Err}", err);
+            log?.LogWarning(string.Format(culture ?? CultureInfo.CurrentCulture, GetString("Consent_WTSSendMessage_Failed", culture), err));
             // Fail closed when we intended to ask but could not show UI.
             return false;
         }
@@ -60,6 +60,11 @@ internal static class UserConsent
         var allowed = response == IdYes;
         log?.LogInformation("Remote consent: session={Sid} response={Resp} allowed={Ok}", sessionId, response, allowed);
         return allowed;
+    }
+
+    private static string GetString(string key, CultureInfo? culture)
+    {
+        return Resources.ResourceManager.GetString(key, culture) ?? key;
     }
 
     [DllImport("kernel32.dll")]

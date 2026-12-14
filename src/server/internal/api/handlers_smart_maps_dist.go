@@ -994,7 +994,7 @@ func (s *Server) handleMSIDistributionCancelQueued(w http.ResponseWriter, r *htt
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
@@ -1034,7 +1034,7 @@ func (s *Server) handleMSIDistributionRetryFailed(w http.ResponseWriter, r *http
 		TOTPCode string `json:"totp_code"`
 		NewBatch bool   `json:"new_batch"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -1069,7 +1069,7 @@ func (s *Server) handleMSIDistributionRetryFailed(w http.ResponseWriter, r *http
 		list = append(list, rr)
 	}
 	if len(list) == 0 {
-		writeErr(w, 404, "not_found", "Brak hostów failed/expired w tym zadaniu (tylko deploy_msi).")
+		s.writeErrI18n(w, r, 404, "not_found", "distribution.no_failed_hosts", nil)
 		return
 	}
 	newBatch := batchID

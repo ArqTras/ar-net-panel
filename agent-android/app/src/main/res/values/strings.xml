@@ -1,11 +1,169 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- App Name -->
     <string name="app_name">Ar-Net Mobile Agent</string>
-    <string name="device_admin_description">Umożliwia zdalne zablokowanie i fabryczne resetowanie urządzenia z panelu Ar-Net.</string>
-    <string name="heartbeat_notification_title">Agent mobilny aktywny</string>
-    <string name="heartbeat_notification_text">Heartbeat MDM w tle</string>
-    <string name="wipe_confirm_title">Potwierdź wymazanie</string>
-    <string name="wipe_confirm_message">Panel wysłał komendę WIPE. Potwierdź, aby wykonać reset fabryczny (wymaga uprawnień administratora urządzenia).</string>
-    <string name="wipe_confirm_ok">Wymazuj</string>
-    <string name="wipe_confirm_cancel">Anuluj</string>
+
+    <!-- Device Admin -->
+    <string name="device_admin_description">Allows remote lock and factory reset of the device from Ar-Net Panel.</string>
+
+    <!-- Heartbeat Notification -->
+    <string name="heartbeat_notification_title">Mobile Agent Active</string>
+    <string name="heartbeat_notification_text">MDM heartbeat running in background</string>
+
+    <!-- Wipe Confirmation -->
+    <string name="wipe_confirm_title">Confirm Wipe</string>
+    <string name="wipe_confirm_message">Panel sent WIPE command. Confirm to perform factory reset (requires device admin permission).</string>
+    <string name="wipe_confirm_ok">Wipe</string>
+    <string name="wipe_confirm_cancel">Cancel</string>
+
+    <!-- Enrollment -->
+    <string name="enrollment_title">Device Enrollment</string>
+    <string name="enrollment_server_url">Panel URL (https://host:9443)</string>
+    <string name="enrollment_token">Enrollment Token</string>
+    <string name="enrollment_button">Enroll</string>
+    <string name="enrollment_success">Device enrolled successfully</string>
+    <string name="enrollment_failed">Enrollment failed: %1$s</string>
+    <string name="enrollment_invalid_url">Invalid panel URL</string>
+    <string name="enrollment_invalid_token">Invalid enrollment token</string>
+    <string name="enrollment_network_error">Network error: %1$s</string>
+    <string name="enrollment_server_error">Server error: %1$s</string>
+
+    <!-- Permissions -->
+    <string name="permission_title">Permissions Required</string>
+    <string name="permission_device_admin">Device Admin</string>
+    <string name="permission_device_admin_desc">Required for remote lock and factory reset</string>
+    <string name="permission_location">Location</string>
+    <string name="permission_location_desc">Required for device location reporting</string>
+    <string name="permission_camera">Camera</string>
+    <string name="permission_camera_desc">Required for front/back camera photos</string>
+    <string name="permission_storage">Storage</string>
+    <string name="permission_storage_desc">Required for file read/write during audit</string>
+    <string name="permission_usage_stats">Usage Stats</string>
+    <string name="permission_usage_stats_desc">Required for app usage monitoring</string>
+    <string name="permission_notification">Notifications</string>
+    <string name="permission_notification_desc">Required for agent alerts and status</string>
+    <string name="permission_foreground_service">Foreground Service</string>
+    <string name="permission_foreground_service_desc">Required for continuous background heartbeat</string>
+    <string name="permission_grant">Grant</string>
+    <string name="permission_deny">Deny</string>
+    <string name="permission_open_settings">Open Settings</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Agent Settings</string>
+    <string name="settings_server_url">Panel URL</string>
+    <string name="settings_server_url_summary">Ar-Net Panel URL (https://host:9443)</string>
+    <string name="settings_token">Enrollment Token</string>
+    <string name="settings_token_summary">Token for device enrollment</string>
+    <string name="settings_server_pin">Server Pin (SHA-256)</string>
+    <string name="settings_server_pin_summary">Optional server certificate pin</string>
+    <string name="settings_heartbeat_interval">Heartbeat Interval (seconds)</string>
+    <string name="settings_heartbeat_interval_summary">How often agent sends heartbeat (default 60s)</string>
+    <string name="settings_log_level">Log Level</string>
+    <string name="settings_log_level_summary">DEBUG, INFO, WARN, ERROR</string>
+    <string name="settings_use_tpm">Use TPM / Hardware Key</string>
+    <string name="settings_use_tpm_summary">Secure keys in hardware (recommended)</string>
+    <string name="settings_force_update">Force Update</string>
+    <string name="settings_force_update_summary">Check and install updates now</string>
+    <string name="settings_unregister">Unregister Device</string>
+    <string name="settings_unregister_summary">Remove this device from Ar-Net Panel</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_build_number">Build Number</string>
+
+    <!-- Status -->
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_error">Error: %1$s</string>
+    <string name="status_last_heartbeat">Last Heartbeat: %1$s</string>
+    <string name="status_device_id">Device ID: %1$s</string>
+    <string name="status_tenant">Tenant: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_generic">An error occurred: %1$s</string>
+    <string name="error_network">No network connection</string>
+    <string name="error_tls">TLS error: %1$s</string>
+    <string name="error_certificate">Certificate error: %1$s</string>
+    <string name="error_permission_denied">Permission denied: %1$s</string>
+    <string name="error_server_unreachable">Cannot connect to panel</string>
+    <string name="error_invalid_response">Invalid server response</string>
+    <string name="error_token_expired">Token expired or invalid</string>
+    <string name="error_device_not_enrolled">Device not enrolled</string>
+
+    <!-- Actions -->
+    <string name="action_retry">Retry</string>
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_heartbeat">Agent Heartbeat</string>
+    <string name="notification_channel_heartbeat_desc">Background agent status notifications</string>
+    <string name="notification_channel_alerts">Ar-Net Alerts</string>
+    <string name="notification_channel_alerts_desc">Important notifications from Ar-Net Panel</string>
+    <string name="notification_channel_commands">Remote Commands</string>
+    <string name="notification_channel_commands_desc">Commands sent from panel (wipe, lock, etc.)</string>
+
+    <!-- Remote Commands -->
+    <string name="command_wipe_title">WIPE Command</string>
+    <string name="command_wipe_message">Received device wipe command</string>
+    <string name="command_lock_title">Device Lock</string>
+    <string name="command_lock_message">Device has been remotely locked</string>
+    <string name="command_location_title">Location</string>
+    <string name="command_location_message">Device location requested</string>
+    <string name="command_screenshot_title">Screenshot</string>
+    <string name="command_screenshot_message">Screenshot requested</string>
+    <string name="command_app_list_title">App List</string>
+    <string name="command_app_list_message">Installed apps list requested</string>
+
+    <!-- UI Labels -->
+    <string name="label_server_url">Server URL</string>
+    <string name="label_enrollment_token">Enrollment Token</string>
+    <string name="label_server_pin">Server Pin</string>
+    <string name="label_device_id">Device ID</string>
+    <string name="label_tenant">Tenant</string>
+    <string name="label_last_seen">Last Seen</string>
+    <string name="label_status">Status</string>
+    <string name="label_version">Version</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_confirm_unregister_title">Unregister Device?</string>
+    <string name="dialog_confirm_unregister_message">This will remove the device from Ar-Net Panel and clear local data. Are you sure you want to continue?</string>
+    <string name="dialog_confirm_wipe_title">Wipe Device?</string>
+    <string name="dialog_confirm_wipe_message">This will perform a factory reset of the device. All data will be lost. This operation cannot be undone.</string>
+    <string name="dialog_permission_required_title">Permission Required</string>
+    <string name="dialog_permission_required_message">The app requires %1$s permission to function properly. Open settings?</string>
+
+    <!-- Toast Messages -->
+    <string name="toast_enrolled">Enrolled successfully</string>
+    <string name="toast_unenrolled">Unenrolled</string>
+    <string name="toast_heartbeat_sent">Heartbeat sent</string>
+    <string name="toast_heartbeat_failed">Heartbeat failed</string>
+    <string name="toast_permission_granted">Permission granted</string>
+    <string name="toast_permission_denied">Permission denied</string>
+    <string name="toast_update_available">Update available</string>
+    <string name="toast_update_downloading">Downloading update…</string>
+    <string name="toast_update_installed">Update installed</string>
+    <string name="toast_update_failed">Update failed</string>
+    <string name="toast_copied">Copied to clipboard</string>
+    <string name="toast_network_error">Network error</string>
+
+    <!-- Accessibility -->
+    <string name="a11y_enroll_button">Enroll device button</string>
+    <string name="a11y_settings">Agent settings</string>
+    <string name="a11y_status_connected">Status: connected</string>
+    <string name="a11y_status_disconnected">Status: disconnected</string>
+    <string name="a11y_permission_switch">Permission switch for %1$s</string>
+
+    <!-- Debug / Developer -->
+    <string name="debug_title">Debug / Developer</string>
+    <string name="debug_dump_logs">Export Logs</string>
+    <string name="debug_dump_config">Export Config</string>
+    <string name="debug_test_notification">Test Notification</string>
+    <string name="debug_force_heartbeat">Force Heartbeat</string>
+    <string name="debug_clear_data">Clear App Data</string>
 </resources>

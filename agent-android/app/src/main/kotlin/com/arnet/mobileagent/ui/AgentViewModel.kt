@@ -44,7 +44,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             }
             val deviceId = store.ensureDeviceId { stableDeviceId() }
             try {
-                val api = MdmApi(server)
+                // Use MdmEnrollmentApi for enrollment (no client cert yet)
+                val tlsConfig = store.state.first().tlsConfig
+                val api = MdmEnrollmentApi(server, tlsConfig)
                 val resp = api.enroll(
                     EnrollRequest(
                         enrollmentToken = token.trim(),
@@ -55,7 +57,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                         agentVersion = AgentConfig.AGENT_VERSION,
                     ),
                 )
-                store.saveEnrollment(server, resp.deviceId, resp.tenantId, resp.id)
+                store.saveEnrollment(server, resp.deviceId, resp.tenantId, resp.id, tlsConfig)
                 onResult(null)
             } catch (e: MdmApiException) {
                 onResult(e.message)
@@ -116,7 +118,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             try {
-                val resp = MdmApi(st.serverBaseUrl).inventoryScan(
+                val resp = MdmApi(getApplication()).inventoryScan(
                     InventoryScanRequest(
                         tenantId = st.tenantId,
                         deviceId = st.deviceId,

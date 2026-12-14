@@ -1,5 +1,7 @@
 package com.arnet.mobileagent.api
 
+import android.content.Context
+import kotlinx.coroutines.runCatching
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -84,15 +86,28 @@ data class InventoryScanResponse(
     @SerialName("audit_label") val auditLabel: String? = null,
 )
 
-class MdmApi(baseUrl: String) {
-    private val root = baseUrl.trimEnd('/')
+/**
+ * mTLS-enabled API client for enrolled agents.
+ * Uses MdmApiClient.buildClient for certificate pinning, custom CA, and client cert auth.
+ */
+class MdmApi(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+
+    private val store = EnrollmentStore(context)
+
+    /**
+     * Gets the base URL from enrollment state.
+     */
+    private val root: String
+        get() = store.state.first().serverBaseUrl.trimEnd('/')
+
+    /**
+     * Creates an mTLS-enabled OkHttpClient from stored TLS config.
+     */
+    private fun createClient(): OkHttpClient {
+        return store.buildMdmApiClient()
+    }
 
     fun enroll(req: EnrollRequest): EnrollResponse =
         post("/api/v1/mobile/public/enroll", json.encodeToString(req)) { body ->
@@ -111,6 +126,40 @@ class MdmApi(baseUrl: String) {
     fun inventoryScan(req: InventoryScanRequest): InventoryScanResponse =
         post("/api/v1/mobile/public/inventory/scan", json.encodeToString(req)) { body ->
             json.decodeFromString<InventoryScanResponse>(body)
+        }
+
+    private fun <T> post(path: String, payload: String, parse: (String) -> T): T {
+        val client = createClient()
+        val request = Request.Builder()
+            .url("$root$path")
+            .post(payload.toRequestBody(jsonMedia))
+            .header("Accept", "application/json")
+            .build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val err = runCatching { json.decodeFromString<ApiErrorBody>(text) }.getOrNull()
+                val msg = err?.error?.message ?: text.ifBlank { response.message }
+                throw MdmApiException(response.code, err?.error?.code, msg)
+            }
+            return parse(text)
+        }
+    }
+}
+
+/**
+ * API client for enrollment (before client certificate is available).
+ * Supports custom CA and certificate pinning but no client cert auth.
+ */
+class MdmEnrollmentApi(baseUrl: String, tlsConfig: MdmApiClient.MdmTlsConfig) {
+    private val root = baseUrl.trimEnd('/')
+    private val json = Json { ignoreUnknownKeys = true }
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val client = MdmApiClient.buildClientForEnrollment(baseUrl, tlsConfig)
+
+    fun enroll(req: EnrollRequest): EnrollResponse =
+        post("/api/v1/mobile/public/enroll", json.encodeToString(req)) { body ->
+            json.decodeFromString<EnrollResponse>(body)
         }
 
     private fun <T> post(path: String, payload: String, parse: (String) -> T): T {

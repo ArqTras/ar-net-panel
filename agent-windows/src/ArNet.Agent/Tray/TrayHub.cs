@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -22,16 +23,29 @@ public static class TrayHub
     private static CancellationTokenSource? _cts;
     private static Task? _loop;
     private static ILogger? _log;
+    private static CultureInfo? _culture;
 
     public static string Version { get; set; } = AgentInfo.Version;
-    public static string StatusText { get; set; } = "Aktywny";
-    public static string NoticeText { get; set; } =
-        "Ta stacja jest monitorowana przez Ar-Net Control Panel. Aktywność, WWW, aplikacje, USB i zdalny dostęp mogą być rejestrowane.";
+    public static string StatusText { get; set; } = GetString("Status_Active");
+    public static string NoticeText { get; set; } = GetString("Tray_Notice_Default");
     public static bool ShowTray { get; set; } = true;
     public static bool ShowNotice { get; set; } = true;
     public static bool AllowMute { get; set; }
     public static bool ShowBlockToasts { get; set; } = true;
     public static bool ShowRemoteBalloon { get; set; } = true;
+
+    public static void SetCulture(CultureInfo culture)
+    {
+        _culture = culture;
+        // Update static strings when culture changes
+        StatusText = GetString("Status_Active", culture);
+        NoticeText = GetString("Tray_Notice_Default", culture);
+    }
+
+    private static string GetString(string key, CultureInfo? culture = null)
+    {
+        return Resources.ResourceManager.GetString(key, culture ?? _culture) ?? key;
+    }
 
     public static void Start(ILogger log)
     {
@@ -77,7 +91,8 @@ public static class TrayHub
     public static bool ShowBalloon(string title, string body)
     {
         if (!ShowTray) return false;
-        Publish("balloon", body, id: null, requireAck: false, title: string.IsNullOrWhiteSpace(title) ? "Ar-Net Agent" : title);
+        var defaultTitle = GetString("Toast_Agent");
+        Publish("balloon", body, id: null, requireAck: false, title: string.IsNullOrWhiteSpace(title) ? defaultTitle : title);
         return true;
     }
 
@@ -92,6 +107,11 @@ public static class TrayHub
         if (o.TryGetProperty("notice_text_pl", out var nt) && nt.ValueKind == JsonValueKind.String)
         {
             var t = nt.GetString() ?? "";
+            if (t.Length > 0) NoticeText = t;
+        }
+        else if (o.TryGetProperty("notice_text", out var ntEn) && ntEn.ValueKind == JsonValueKind.String)
+        {
+            var t = ntEn.GetString() ?? "";
             if (t.Length > 0) NoticeText = t;
         }
         if (o.TryGetProperty("allow_mute_notice", out var am))

@@ -84,7 +84,7 @@ func (s *Server) handleRolloutCreate(w http.ResponseWriter, r *http.Request) {
 		TOTPCode      string   `json:"totp_code"`
 		Start         bool     `json:"start"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -119,7 +119,7 @@ func (s *Server) handleRolloutAction(action string) http.HandlerFunc {
 		var req struct {
 			TOTPCode string `json:"totp_code"`
 		}
-		if !decode(w, r, &req) {
+		if !s.decode(w, r, &req) {
 			return
 		}
 		if !reUUID.MatchString(id) {
@@ -199,7 +199,7 @@ func (s *Server) handleUpdateScheduleCreate(w http.ResponseWriter, r *http.Reque
 		WindowEnd   string   `json:"window_end"`
 		TOTPCode    string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -253,7 +253,7 @@ func (s *Server) handleUpdateSchedulePatch(w http.ResponseWriter, r *http.Reques
 		Enabled     *bool   `json:"enabled"`
 		TOTPCode    string  `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !reUUID.MatchString(id) {
+	if !s.decode(w, r, &req) || !reUUID.MatchString(id) {
 		if !reUUID.MatchString(id) {
 			writeErr(w, 404, "not_found", "Nie znaleziono harmonogramu.")
 		}
@@ -316,7 +316,7 @@ func (s *Server) handleUpdateScheduleDelete(w http.ResponseWriter, r *http.Reque
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !reUUID.MatchString(id) {
 		writeErr(w, 404, "not_found", "Nie znaleziono harmonogramu.")
 		return
@@ -349,7 +349,7 @@ func (s *Server) handleUpdatePlanDispatch(w http.ResponseWriter, r *http.Request
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -450,11 +450,11 @@ func (s *Server) handleReportCreate(w http.ResponseWriter, r *http.Request) {
 		NetworkMapID string `json:"network_map_id"`
 		Account      string `json:"account"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reports.ValidKind(req.Kind) {
-		writeErr(w, 400, "bad_kind", "Nieznany typ raportu.")
+		s.writeErrI18n(w, r, 400, "bad_kind", "validation.bad_report_type", nil)
 		return
 	}
 	if req.Format == "" {
@@ -578,11 +578,11 @@ func (s *Server) handleReportScheduleCreate(w http.ResponseWriter, r *http.Reque
 		CronExpr  string `json:"cron_expr"`
 		ChannelID string `json:"channel_id"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reports.ValidKind(req.Kind) {
-		writeErr(w, 400, "bad_kind", "Nieznany typ raportu.")
+		s.writeErrI18n(w, r, 400, "bad_kind", "validation.bad_report_type", nil)
 		return
 	}
 	scopeTid, _ := requestScope(r)
@@ -664,7 +664,7 @@ func (s *Server) handleNotificationChannelCreate(w http.ResponseWriter, r *http.
 		Events   []string        `json:"events"`
 		TOTPCode string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	switch req.Kind {
@@ -759,7 +759,7 @@ func (s *Server) handleNotificationChannelDelete(w http.ResponseWriter, r *http.
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -787,7 +787,7 @@ func (s *Server) handleNotificationChannelTest(w http.ResponseWriter, r *http.Re
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {

@@ -13,8 +13,12 @@
     <Description>System tray icon and monitoring notice for Ar-Net Agent</Description>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>..\..\assets\arnet-agent.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en;pl</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\..\assets\arnet-agent.ico" Link="arnet-agent.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\assets\arnet-agent.ico')" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ArNet.Agent\ArNet.Agent.csproj" />
   </ItemGroup>
 </Project>

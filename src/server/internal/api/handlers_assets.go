@@ -84,7 +84,7 @@ func (s *Server) handleAssetList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAssetGet(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -133,7 +133,7 @@ func (s *Server) handleAssetCreate(w http.ResponseWriter, r *http.Request) {
 		Category string `json:"category"`
 		Notes    string `json:"notes"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 
@@ -233,7 +233,7 @@ func (s *Server) handleSoftwarePatternCreate(w http.ResponseWriter, r *http.Requ
 		PublisherRegex string `json:"publisher_regex"`
 		Category       string `json:"category"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -293,7 +293,7 @@ func (s *Server) handleSoftwarePatternPatch(w http.ResponseWriter, r *http.Reque
 		PublisherRegex *string `json:"publisher_regex"`
 		Category       *string `json:"category"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -416,7 +416,7 @@ func (s *Server) handleAssetsCSVImport(w http.ResponseWriter, r *http.Request) {
 		CSV      string `json:"csv"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, ok := requireRequestTenant(w, r, req.TenantID)

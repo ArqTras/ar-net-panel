@@ -106,7 +106,7 @@ func (s *Server) handleDeviceCounterCreate(w http.ResponseWriter, r *http.Reques
 		CritAt      *float64 `json:"crit_at"`
 		TOTPCode    string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	presetID := strings.TrimSpace(strings.ToLower(req.PresetID))
@@ -119,7 +119,7 @@ func (s *Server) handleDeviceCounterCreate(w http.ResponseWriter, r *http.Reques
 		interval = 60
 	}
 	if interval < 15 || interval > 86400 {
-		writeErr(w, 400, "bad_interval", "interval_sec 15–86400")
+		s.writeErrI18n(w, r, 400, "bad_interval", "validation.bad_interval", nil)
 		return
 	}
 

@@ -170,7 +170,7 @@ func (s *Server) handleLicenseCreate(w http.ResponseWriter, r *http.Request) {
 		LicenseKey     string `json:"license_key"`
 		TOTPCode       string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if !reUUID.MatchString(req.TenantID) || strings.TrimSpace(req.Name) == "" {
@@ -209,7 +209,7 @@ func (s *Server) handleLicenseCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLicensePatch(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
@@ -222,7 +222,7 @@ func (s *Server) handleLicensePatch(w http.ResponseWriter, r *http.Request) {
 		Enabled        *bool   `json:"enabled"`
 		TOTPCode       string  `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {
@@ -287,14 +287,14 @@ func (s *Server) handleLicensePatch(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLicenseDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
 	if r.ContentLength != 0 {
-		_ = decode(w, r, &req)
+		_ = s.decode(w, r, &req)
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
@@ -447,7 +447,7 @@ func (s *Server) handleMSIPackageDelete(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	pkg, err := validateOperatorPackageName(chi.URLParam(r, "name"))
@@ -521,7 +521,7 @@ func (s *Server) handleAgentDeployMSI(w http.ResponseWriter, r *http.Request) {
 		DeferUntilOnline bool   `json:"defer_until_online"`
 		DeferHours       int    `json:"defer_hours"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	pkg, err := validateOperatorPackageName(req.Package)
@@ -604,7 +604,7 @@ func (s *Server) handleAgentsDeployMSIBulk(w http.ResponseWriter, r *http.Reques
 		DeferHours       int      `json:"defer_hours"`
 		TOTPCode         string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	pkg, err := validateOperatorPackageName(req.Package)
@@ -750,7 +750,7 @@ func (s *Server) handleMSICatalogCreate(w http.ResponseWriter, r *http.Request) 
 		DefaultArgs string `json:"default_args"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	pkg, err := validateOperatorPackageName(req.PkgName)
@@ -790,7 +790,7 @@ func (s *Server) handleMSICatalogDelete(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -819,7 +819,7 @@ func (s *Server) handleAgentCatalogDeploy(w http.ResponseWriter, r *http.Request
 	var req struct {
 		CatalogID string `json:"catalog_id"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(req.CatalogID) {

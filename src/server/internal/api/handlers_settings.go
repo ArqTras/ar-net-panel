@@ -59,11 +59,11 @@ func (s *Server) handleAllowAdd(w http.ResponseWriter, r *http.Request) {
 		Description string `json:"description"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if req.Scope != "panel" && req.Scope != "agent" {
-		writeErr(w, 400, "bad_scope", "Zakres musi być 'panel' lub 'agent'.")
+		s.writeErrI18n(w, r, 400, "bad_scope", "settings.bad_scope", nil)
 		return
 	}
 	p, err := ipallow.ParseCIDR(req.CIDR)
@@ -76,7 +76,7 @@ func (s *Server) handleAllowAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	desc := strings.TrimSpace(req.Description)
 	if len([]rune(desc)) > 200 {
-		writeErr(w, 400, "bad_description", "Opis może mieć maksymalnie 200 znaków.")
+		s.writeErrI18n(w, r, 400, "bad_description", "settings.bad_description", nil)
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -109,7 +109,7 @@ func (s *Server) handleAllowDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -145,7 +145,7 @@ func (s *Server) handleAllowDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, errLockout):
 		s.audit(r, c.User.ID, "ip_allowlist.delete", "ip_allowlist", id, "denied", map[string]any{"reason": "would_lock_out_requester"})
-		writeErr(w, 409, "would_lock_out", "Usunięcie tego wpisu odcięłoby Twój bieżący adres IP ("+me.String()+"). Dodaj najpierw inny wpis obejmujący ten adres.")
+		s.writeErrI18n(w, r, 409, "would_lock_out", "settings.would_lock_out", map[string]any{"detail": me.String() + ". Dodaj najpierw inny wpis obejmujący ten adres."})
 		return
 	case err != nil:
 		s.internalErr(w, r, err)
@@ -178,21 +178,21 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		BranchID    string `json:"branch_id"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	email := normEmail(req.Email)
 	if !validEmail(email) {
-		writeErr(w, 400, "bad_email", "Nieprawidłowy adres e-mail.")
+		s.writeErrI18n(w, r, 400, "bad_email", "settings.bad_email", nil)
 		return
 	}
 	if !auth.ValidRole(req.Role) {
-		writeErr(w, 400, "bad_role", "Nieprawidłowa rola.")
+		s.writeErrI18n(w, r, 400, "bad_role", "settings.bad_role", nil)
 		return
 	}
 	name := strings.TrimSpace(req.DisplayName)
 	if len([]rune(name)) > 100 {
-		writeErr(w, 400, "bad_name", "Nazwa jest za długa.")
+		s.writeErrI18n(w, r, 400, "bad_name", "settings.bad_name", nil)
 		return
 	}
 	tenantID, branchID := strings.TrimSpace(req.TenantID), strings.TrimSpace(req.BranchID)
@@ -203,7 +203,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		if branchID != "" {
 			if !reUUID.MatchString(branchID) {
-				writeErr(w, 400, "bad_branch", "Nieprawidłowy oddział.")
+				s.writeErrI18n(w, r, 400, "bad_branch", "settings.bad_branch", nil)
 				return
 			}
 			ok, err := s.Store.BranchBelongsToTenant(r.Context(), branchID, tenantID)
@@ -212,7 +212,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !ok {
-				writeErr(w, 400, "bad_branch", "Oddział nie należy do wybranego klienta.")
+				s.writeErrI18n(w, r, 400, "bad_branch", "settings.branch_not_in_client", nil)
 				return
 			}
 		}
@@ -239,7 +239,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if strings.Contains(err.Error(), "users_email_key") {
-			writeErr(w, 409, "exists", "Użytkownik o tym adresie już istnieje.")
+			s.writeErrI18n(w, r, 409, "exists", "settings.user_exists", nil)
 			return
 		}
 		s.internalErr(w, r, err)
@@ -278,7 +278,7 @@ func (s *Server) handleUserPatch(w http.ResponseWriter, r *http.Request) {
 		TOTPCode        string   `json:"totp_code"`
 	}
 	var raw map[string]json.RawMessage
-	if !decode(w, r, &raw) {
+	if !s.decode(w, r, &raw) {
 		return
 	}
 	if v, ok := raw["totp_code"]; ok {
@@ -302,7 +302,7 @@ func (s *Server) handleUserPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	selfAccountsOnly := id == c.User.ID && req.SetWindowsAccts && req.Disabled == nil && !req.ResetMFA && !req.ResetPassword
 	if id == c.User.ID && !selfAccountsOnly {
-		writeErr(w, 400, "self_change", "Nie możesz wyłączyć, zresetować MFA ani hasła własnego konta z panelu.")
+		s.writeErrI18n(w, r, 400, "self_change", "settings.self_change", nil)
 		return
 	}
 	if req.Disabled == nil && !req.ResetMFA && !req.ResetPassword && !req.SetWindowsAccts {
@@ -311,7 +311,7 @@ func (s *Server) handleUserPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	target, err := s.Store.UserByID(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, 404, "not_found", "Nie znaleziono użytkownika.")
+		s.writeErrI18n(w, r, 404, "not_found", "settings.user_not_found", nil)
 		return
 	} else if err != nil {
 		s.internalErr(w, r, err)
@@ -329,7 +329,7 @@ func (s *Server) handleUserPatch(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if len([]rune(a)) > 120 {
-				writeErr(w, 400, "bad_account", "Konto Windows zbyt długie (max 120).")
+				s.writeErrI18n(w, r, 400, "bad_account", "settings.account_too_long", nil)
 				return
 			}
 			key := strings.ToLower(a)
@@ -616,7 +616,7 @@ func (s *Server) handlePanelOptionsPut(w http.ResponseWriter, r *http.Request) {
 		Options  map[string]any `json:"options"`
 		TOTPCode string         `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if req.Options == nil {
@@ -626,7 +626,7 @@ func (s *Server) handlePanelOptionsPut(w http.ResponseWriter, r *http.Request) {
 	merged := mergePanelOptions(req.Options)
 	raw, err := json.Marshal(merged)
 	if err != nil {
-		writeErr(w, 400, "bad_request", "Nieprawidłowy JSON opcji.")
+		s.writeErrI18n(w, r, 400, "bad_request", "settings.bad_options_json", nil)
 		return
 	}
 	if len(raw) > 512<<10 {

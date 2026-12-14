@@ -184,6 +184,13 @@ public sealed class AgentWorker : BackgroundService
         ResetClient();
     }
 
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        // Stop the nonce store cleanup timer
+        NonceStore.Stop();
+        await base.StopAsync(cancellationToken);
+    }
+
     private static TimeSpan Next(TimeSpan b) => TimeSpan.FromSeconds(Math.Min(b.TotalSeconds * 2, 300));
 
     private void ResetClient() { _client?.Dispose(); _client = null; }

@@ -250,7 +250,7 @@ func (s *Server) handleNetworkMapCreate(w http.ResponseWriter, r *http.Request) 
 		DeviceIDs   []string        `json:"device_ids"`
 		TOTPCode    string          `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -261,7 +261,7 @@ func (s *Server) handleNetworkMapCreate(w http.ResponseWriter, r *http.Request) 
 		tid = strings.TrimSpace(req.TenantID)
 	}
 	if !reUUID.MatchString(tid) {
-		writeErr(w, 400, "tenant_required", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "tenant_required", "validation.tenant_required", nil)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -329,7 +329,7 @@ func (s *Server) handleNetworkMapUpdate(w http.ResponseWriter, r *http.Request) 
 		DeviceIDs   *[]string        `json:"device_ids"`
 		TOTPCode    string           `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -406,7 +406,7 @@ func (s *Server) handleNetworkMapDelete(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	_ = decode(w, r, &req)
+	_ = s.decode(w, r, &req)
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}

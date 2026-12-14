@@ -47,7 +47,7 @@ func (s *Server) handleRemoteBlockInput(w http.ResponseWriter, r *http.Request) 
 		Block    bool   `json:"block"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -67,11 +67,11 @@ func (s *Server) handleRemoteBlockInput(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if status != "pending" && status != "active" {
-		writeErr(w, 409, "bad_state", "Sesja nie jest aktywna.")
+		s.writeErrI18n(w, r, 409, "bad_state", "remote.session_not_active", nil)
 		return
 	}
 	if viewOnly && req.Block {
-		writeErr(w, 400, "view_only", "Blokada lokalnego inputu wymaga sesji z kontrolą (nie view-only).")
+		s.writeErrI18n(w, r, 400, "view_only", "remote.view_only_block", nil)
 		return
 	}
 	uid := current(r).User.ID
@@ -165,22 +165,22 @@ func (s *Server) handleRemoteFileUpload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if status != "pending" && status != "active" {
-		writeErr(w, 409, "bad_state", "Sesja nie jest aktywna.")
+		s.writeErrI18n(w, r, 409, "bad_state", "remote.session_not_active", nil)
 		return
 	}
 	if err := r.ParseMultipartForm(maxRemoteTransferBytes); err != nil {
-		writeErr(w, 400, "bad_multipart", "Nie udało się odczytać pliku (max 256 MiB).")
+		s.writeErrI18n(w, r, 400, "bad_multipart", "remote.file_too_large", nil)
 		return
 	}
 	file, hdr, err := r.FormFile("file")
 	if err != nil {
-		writeErr(w, 400, "file_required", "Pole 'file' jest wymagane.")
+		s.writeErrI18n(w, r, 400, "file_required", "remote.file_required", nil)
 		return
 	}
 	defer file.Close()
 	name := filepath.Base(strings.TrimSpace(hdr.Filename))
 	if name == "" || name == "." || name == ".." {
-		writeErr(w, 400, "bad_filename", "Nieprawidłowa nazwa pliku.")
+		s.writeErrI18n(w, r, 400, "bad_filename", "remote.bad_filename", nil)
 		return
 	}
 	destDir := s.remoteFilesDir(id)
@@ -217,7 +217,7 @@ func (s *Server) handleRemoteFileUpload(w http.ResponseWriter, r *http.Request) 
 			UPDATE remote_file_transfers SET status='failed', error='too large or IO error', finished_at=now()
 			WHERE id=$1::uuid`, xferID)
 		_ = os.Remove(storage)
-		writeErr(w, 400, "too_large", "Plik przekracza limit 256 MiB.")
+		s.writeErrI18n(w, r, 400, "too_large", "remote.file_exceeds_limit", nil)
 		return
 	}
 	_, _ = s.Store.DB.Exec(r.Context(), `
@@ -258,12 +258,12 @@ func (s *Server) handleRemoteFileDownloadRequest(w http.ResponseWriter, r *http.
 		Path     string `json:"path"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	path := strings.TrimSpace(req.Path)
 	if path == "" || strings.Contains(path, "..") {
-		writeErr(w, 400, "bad_path", "Podaj ścieżkę pliku na hoście (bez '..').")
+		s.writeErrI18n(w, r, 400, "bad_path", "remote.bad_path", nil)
 		return
 	}
 	name := filepath.Base(path)
@@ -275,7 +275,7 @@ func (s *Server) handleRemoteFileDownloadRequest(w http.ResponseWriter, r *http.
 		return
 	}
 	if status != "pending" && status != "active" {
-		writeErr(w, 409, "bad_state", "Sesja nie jest aktywna.")
+		s.writeErrI18n(w, r, 409, "bad_state", "remote.session_not_active", nil)
 		return
 	}
 	uid := current(r).User.ID
@@ -312,7 +312,7 @@ func (s *Server) handleRemoteFileGet(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "id")
 	xferID := chi.URLParam(r, "xfer")
 	if !reUUID.MatchString(sessionID) || !reUUID.MatchString(xferID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	if !s.remoteSessionVisible(w, r, sessionID) {
@@ -333,12 +333,12 @@ func (s *Server) handleRemoteFileGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status != "done" || storage == "" {
-		writeErr(w, 409, "not_ready", "Plik jeszcze niedostępny (status: "+status+").")
+		s.writeErrI18n(w, r, 409, "not_ready", "remote.file_not_ready", map[string]any{"detail": status})
 		return
 	}
 	f, err := os.Open(storage)
 	if err != nil {
-		writeErr(w, 404, "missing_file", "Plik usunięty z dysku panelu.")
+		s.writeErrI18n(w, r, 404, "missing_file", "remote.missing_file", nil)
 		return
 	}
 	defer f.Close()
@@ -402,7 +402,7 @@ func (s *Server) handleAgentIMSend(w http.ResponseWriter, r *http.Request) {
 		Body     string `json:"body"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	body := trunc(strings.TrimSpace(req.Body), 4000)
@@ -500,7 +500,7 @@ func (s *Server) handleUSBTempUnblockCreate(w http.ResponseWriter, r *http.Reque
 		Minutes   int    `json:"minutes"`
 		TOTPCode  string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	agentID := strings.TrimSpace(req.AgentID)
@@ -562,7 +562,7 @@ func (s *Server) handleUSBTempUnblockCreate(w http.ResponseWriter, r *http.Reque
 func (s *Server) handleUSBTempUnblockRevoke(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -623,7 +623,7 @@ func (s *Server) handleDeployDeferredList(w http.ResponseWriter, r *http.Request
 func (s *Server) handleDeployDeferredCancel(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !reUUID.MatchString(id) {
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 		return
 	}
 	tid, _ := requestScope(r)
@@ -713,7 +713,7 @@ func (s *Server) handleAssetTypeCreate(w http.ResponseWriter, r *http.Request) {
 		Icon     string `json:"icon"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	tid, _ := requestScope(r)
@@ -763,7 +763,7 @@ func (s *Server) handleAssetTypeAttrCreate(w http.ResponseWriter, r *http.Reques
 		SortOrder  int      `json:"sort_order"`
 		TOTPCode   string   `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	key := strings.ToLower(strings.TrimSpace(req.Key))
@@ -812,7 +812,7 @@ func (s *Server) handleAssetTypeAttrCreate(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleAssetPatchAttributes(w http.ResponseWriter, r *http.Request) {
 	assetID := chi.URLParam(r, "id")
 	if !reUUID.MatchString(assetID) {
-		writeErr(w, 404, "not_found", "Nie znaleziono zasobu.")
+		s.writeErrI18n(w, r, 404, "not_found", "assets.not_found", nil)
 		return
 	}
 	var req struct {
@@ -820,7 +820,7 @@ func (s *Server) handleAssetPatchAttributes(w http.ResponseWriter, r *http.Reque
 		Attributes map[string]any `json:"attributes"`
 		TOTPCode   string         `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	tid, _ := requestScope(r)

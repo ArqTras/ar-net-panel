@@ -58,7 +58,7 @@ func (s *Server) handleClientCreate(w http.ResponseWriter, r *http.Request) {
 		Slug     string `json:"slug"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	name := cleanText(req.Name, 120)
@@ -106,10 +106,11 @@ func (s *Server) handleClientPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name     string `json:"name"`
-		TOTPCode string `json:"totp_code"`
+		Name                 string `json:"name"`
+		OfflineGraceSeconds  *int   `json:"offline_grace_seconds"`
+		TOTPCode             string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	name := cleanText(req.Name, 120)
@@ -117,12 +118,29 @@ func (s *Server) handleClientPatch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad_name", "Nazwa klienta jest wymagana.")
 		return
 	}
+	if req.OfflineGraceSeconds != nil {
+		if *req.OfflineGraceSeconds < 30 || *req.OfflineGraceSeconds > 86400 {
+			writeErr(w, 400, "bad_offline_grace", "Grace period musi być między 30 sekundami a 86400 sekundami (24h).")
+			return
+		}
+	}
 	if !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {
-		err := store.UpdateTenantTx(r.Context(), tx, id, name)
-		return audit.Entry{Action: "tenant.update", ObjectType: "tenant", ObjectID: id, Details: map[string]any{"name": name}}, err
+		if req.OfflineGraceSeconds != nil {
+			if _, err := tx.Exec(r.Context(), `UPDATE tenants SET offline_grace_seconds=$2 WHERE id=$1::uuid`, id, *req.OfflineGraceSeconds); err != nil {
+				return audit.Entry{}, err
+			}
+		}
+		if err := store.UpdateTenantTx(r.Context(), tx, id, name); err != nil {
+			return audit.Entry{}, err
+		}
+		details := map[string]any{"name": name}
+		if req.OfflineGraceSeconds != nil {
+			details["offline_grace_seconds"] = *req.OfflineGraceSeconds
+		}
+		return audit.Entry{Action: "tenant.update", ObjectType: "tenant", ObjectID: id, Details: details}, nil
 	})
 	if err != nil {
 		s.txErr(w, r, err)
@@ -140,11 +158,11 @@ func (s *Server) handleBranchCreate(w http.ResponseWriter, r *http.Request) {
 		Address  string `json:"address"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(req.TenantID) {
-		writeErr(w, 400, "bad_tenant", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "bad_tenant", "validation.tenant_required", nil)
 		return
 	}
 	name := cleanText(req.Name, 120)
@@ -190,7 +208,7 @@ func (s *Server) handleBranchPatch(w http.ResponseWriter, r *http.Request) {
 		Enabled  *bool  `json:"enabled"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	name := cleanText(req.Name, 120)
@@ -226,22 +244,22 @@ func (s *Server) handleClientUserCreate(w http.ResponseWriter, r *http.Request) 
 		BranchID    string `json:"branch_id"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	email := normEmail(req.Email)
 	if !validEmail(email) {
-		writeErr(w, 400, "bad_email", "Nieprawidłowy adres e-mail.")
+		s.writeErrI18n(w, r, 400, "bad_email", "settings.bad_email", nil)
 		return
 	}
 	if !reUUID.MatchString(req.TenantID) {
-		writeErr(w, 400, "bad_tenant", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "bad_tenant", "validation.tenant_required", nil)
 		return
 	}
 	branchID := strings.TrimSpace(req.BranchID)
 	if branchID != "" {
 		if !reUUID.MatchString(branchID) {
-			writeErr(w, 400, "bad_branch", "Nieprawidłowy oddział.")
+			s.writeErrI18n(w, r, 400, "bad_branch", "settings.bad_branch", nil)
 			return
 		}
 		ok, err := s.Store.BranchBelongsToTenant(r.Context(), branchID, req.TenantID)
@@ -250,13 +268,13 @@ func (s *Server) handleClientUserCreate(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if !ok {
-			writeErr(w, 400, "bad_branch", "Oddział nie należy do wybranego klienta.")
+			s.writeErrI18n(w, r, 400, "bad_branch", "settings.branch_not_in_client", nil)
 			return
 		}
 	}
 	name := strings.TrimSpace(req.DisplayName)
 	if len([]rune(name)) > 100 {
-		writeErr(w, 400, "bad_name", "Nazwa jest za długa.")
+		s.writeErrI18n(w, r, 400, "bad_name", "settings.bad_name", nil)
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -279,7 +297,7 @@ func (s *Server) handleClientUserCreate(w http.ResponseWriter, r *http.Request) 
 	})
 	if err != nil {
 		if strings.Contains(err.Error(), "users_email_key") {
-			writeErr(w, 409, "exists", "Użytkownik o tym adresie już istnieje.")
+			s.writeErrI18n(w, r, 409, "exists", "settings.user_exists", nil)
 			return
 		}
 		s.internalErr(w, r, err)

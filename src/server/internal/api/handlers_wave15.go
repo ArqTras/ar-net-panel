@@ -16,7 +16,7 @@ func (s *Server) handleAgentWingetCollect(w http.ResponseWriter, r *http.Request
 		Max      int    `json:"max"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -24,7 +24,7 @@ func (s *Server) handleAgentWingetCollect(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if s.CmdSigner == nil {
-		writeErr(w, 503, "no_signer", "Brak klucza podpisu komend.")
+		s.writeErrI18n(w, r, 503, "no_signer", "common.no_signer", nil)
 		return
 	}
 	payload := map[string]any{}

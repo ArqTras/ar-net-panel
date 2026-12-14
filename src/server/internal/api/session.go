@@ -122,7 +122,7 @@ func (s *Server) csrf(next http.Handler) http.Handler {
 		c := current(r)
 		tok := r.Header.Get("X-CSRF-Token")
 		if c == nil || tok == "" || subtle.ConstantTimeCompare([]byte(tok), []byte(c.Sess.CSRFToken)) != 1 || !sameOrigin(r) {
-			writeErr(w, 403, "csrf", "Nieprawidłowy token CSRF.")
+			s.writeErrI18n(w, r, 403, "csrf", "auth.csrf_invalid", nil)
 			return
 		}
 		next.ServeHTTP(w, r)

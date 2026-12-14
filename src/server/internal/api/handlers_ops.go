@@ -105,7 +105,7 @@ func (s *Server) txErr(w http.ResponseWriter, r *http.Request, err error) {
 	var ue userErr
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeErr(w, 404, "not_found", "Nie znaleziono.")
+		s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 	case errors.As(err, &ue):
 		writeErr(w, ue.status, ue.code, ue.msg)
 	default:
@@ -181,11 +181,11 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 		TTLHours    int    `json:"ttl_hours"`
 		TOTPCode    string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(req.TenantID) {
-		writeErr(w, 400, "bad_tenant", "Wybierz klienta.")
+		s.writeErrI18n(w, r, 400, "bad_tenant", "validation.tenant_required", nil)
 		return
 	}
 	if req.TTLHours <= 0 || req.TTLHours > 24 {
@@ -219,7 +219,7 @@ func (s *Server) handleTokenRevoke(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {
@@ -242,7 +242,7 @@ func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -450,7 +450,7 @@ func (s *Server) handleAgentRevoke(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 		Reason   string `json:"reason"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -477,7 +477,7 @@ func (s *Server) handleAgentDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -721,7 +721,7 @@ func (s *Server) handleHostCredentialSet(w http.ResponseWriter, r *http.Request)
 		Password string `json:"password"`
 		Apply    bool   `json:"apply"` // push to agent via set_local_password
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(agentID) {
@@ -822,7 +822,7 @@ func (s *Server) handleHostCredentialReveal(w http.ResponseWriter, r *http.Reque
 		TOTPCode string `json:"totp_code"`
 		Account  string `json:"account"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(agentID) || strings.TrimSpace(req.Account) == "" {
@@ -866,7 +866,7 @@ func (s *Server) handleAgentInventoryRefresh(w http.ResponseWriter, r *http.Requ
 	var req struct {
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -917,7 +917,7 @@ func (s *Server) handleAgentSelfUpdate(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 		Force    bool   `json:"force"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -952,7 +952,7 @@ func (s *Server) handleAgentsUpdateOutdated(w http.ResponseWriter, r *http.Reque
 		TOTPCode string   `json:"totp_code"`
 		AgentIDs []string `json:"agent_ids"` // optional subset; empty = all outdated in scope
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -1143,7 +1143,7 @@ func (s *Server) handleAlertStatus(status string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
 		if !reUUID.MatchString(id) {
-			writeErr(w, 404, "not_found", "Nie znaleziono.")
+			s.writeErrI18n(w, r, 404, "not_found", "helpdesk.not_found", nil)
 			return
 		}
 		tid, bid := requestScope(r)
@@ -1234,7 +1234,7 @@ func (s *Server) handleNakivoPut(w http.ResponseWriter, r *http.Request) {
 		ProbeAgentID   *string `json:"probe_agent_id"`
 		TOTPCode       string  `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	u, err := url.Parse(strings.TrimSpace(req.BaseURL))
@@ -1325,7 +1325,7 @@ func (s *Server) handleNakivoSync(w http.ResponseWriter, r *http.Request) {
 		ProbeAgentID string `json:"probe_agent_id"`
 		TOTPCode     string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -1505,7 +1505,7 @@ func (s *Server) handleBackupJobRPO(w http.ResponseWriter, r *http.Request) {
 		RPOMinutes int    `json:"rpo_minutes"`
 		TOTPCode   string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -1656,7 +1656,7 @@ func (s *Server) enqueueAgentWu(w http.ResponseWriter, r *http.Request, cmdType 
 		AllowReboot bool   `json:"allow_reboot"`
 		NotBefore   string `json:"not_before"` // RFC3339 or empty = now
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(agentID) {
@@ -1741,7 +1741,7 @@ func (s *Server) handleUpdatesBulkWu(w http.ResponseWriter, r *http.Request, cmd
 		Scope       string   `json:"scope"` // "all" | "missing" (default missing for install, all for scan)
 		AgentIDs    []string `json:"agent_ids"`
 	}
-	if !decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
+	if !s.decode(w, r, &req) || !s.reauth(w, r, req.TOTPCode) {
 		return
 	}
 	scope := strings.TrimSpace(strings.ToLower(req.Scope))
@@ -1835,7 +1835,7 @@ func (s *Server) handleAgentBranchAssign(w http.ResponseWriter, r *http.Request)
 		BranchID string `json:"branch_id"`
 		TOTPCode string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(id) {
@@ -1844,7 +1844,7 @@ func (s *Server) handleAgentBranchAssign(w http.ResponseWriter, r *http.Request)
 	}
 	branchID := strings.TrimSpace(req.BranchID)
 	if branchID != "" && !reUUID.MatchString(branchID) {
-		writeErr(w, 400, "bad_branch", "Nieprawidłowy oddział.")
+		s.writeErrI18n(w, r, 400, "bad_branch", "settings.bad_branch", nil)
 		return
 	}
 	if !s.reauth(w, r, req.TOTPCode) {
@@ -1881,7 +1881,7 @@ func (s *Server) handleUpdatePlanCreate(w http.ResponseWriter, r *http.Request) 
 		AllowReboot bool     `json:"allow_reboot"`
 		Note        string   `json:"note"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if req.Mode != "scan" && req.Mode != "dry_run" && req.Mode != "install" {
@@ -1894,7 +1894,7 @@ func (s *Server) handleUpdatePlanCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	for _, id := range req.AgentIDs {
 		if !reUUID.MatchString(id) {
-			writeErr(w, 400, "bad_agents", "Nieprawidłowy identyfikator agenta.")
+			s.writeErrI18n(w, r, 400, "bad_agents", "common.bad_agent_id", nil)
 			return
 		}
 	}
@@ -1942,7 +1942,7 @@ func (s *Server) handleUpdatePlanAction(action string) http.HandlerFunc {
 		var req struct {
 			TOTPCode string `json:"totp_code"`
 		}
-		if !decode(w, r, &req) {
+		if !s.decode(w, r, &req) {
 			return
 		}
 		if !reUUID.MatchString(id) {
@@ -2018,7 +2018,7 @@ func (s *Server) handlePolicyPut(w http.ResponseWriter, r *http.Request) {
 		Channel         string `json:"channel"`
 		TOTPCode        string `json:"totp_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(tenant) {
@@ -2080,7 +2080,7 @@ func (s *Server) handleRestoreCreate(w http.ResponseWriter, r *http.Request) {
 		WindowEnd        string `json:"window_end"`
 		Justification    string `json:"justification"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !reUUID.MatchString(req.JobID) {
@@ -2142,7 +2142,7 @@ func (s *Server) handleRestoreDecision(approve bool) http.HandlerFunc {
 		var req struct {
 			TOTPCode string `json:"totp_code"`
 		}
-		if !decode(w, r, &req) {
+		if !s.decode(w, r, &req) {
 			return
 		}
 		if !reUUID.MatchString(id) {

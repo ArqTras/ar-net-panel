@@ -20,6 +20,9 @@ var builder = Host.CreateApplicationBuilder(args);
 // (MSI service name), not ArNetAgent — otherwise SCM start fails and the host never enrolls.
 var options = AgentOptions.Load(builder.Configuration);
 AgentInfo.ConfigureFromOptions(options);
+
+// Initialize persistent nonce store for replay protection
+NonceStore.Initialize(options);
 builder.Services.AddWindowsService(o => o.ServiceName = AgentInfo.ServiceName);
 if (OperatingSystem.IsWindows())
 {

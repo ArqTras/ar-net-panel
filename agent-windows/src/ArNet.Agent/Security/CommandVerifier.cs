@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ArNet.Agent.Api;
+using ArNet.Agent.Configuration;
 
 namespace ArNet.Agent.Security;
 
@@ -11,9 +12,6 @@ namespace ArNet.Agent.Security;
 /// </summary>
 public static class CommandVerifier
 {
-    private static readonly HashSet<string> SeenNonces = new(StringComparer.Ordinal);
-    private static readonly object Gate = new();
-
     public static string Canonical(string id, string type, string agentId, DateTimeOffset notBefore, DateTimeOffset expiresAt, string nonce, ReadOnlySpan<byte> payload)
     {
         var hash = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
@@ -117,19 +115,13 @@ public static class CommandVerifier
             return false;
         }
 
-        lock (Gate)
+        // Check nonce against persistent store (replay protection)
+        if (!NonceStore.TryUseNonce(agent, cmd.Nonce))
         {
-            if (!SeenNonces.Add(cmd.Nonce))
-            {
-                error = "nonce już użyty (replay)";
-                return false;
-            }
-            if (SeenNonces.Count > 4096)
-            {
-                SeenNonces.Clear();
-                SeenNonces.Add(cmd.Nonce);
-            }
+            error = "nonce już użyty (replay)";
+            return false;
         }
+
         return true;
     }
 

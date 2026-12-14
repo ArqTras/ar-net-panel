@@ -169,6 +169,83 @@ Aktualizacja z 0.1.0: `sudo ./install.sh --yes` w katalogu nowej paczki — zach
 
 ---
 
+## 11. Production Checklist — Wymagana konfiguracja produkcyjna
+
+Poniższe zmienne **muszą** być ustawione w środowisku produkcyjnym (gdy `ARNET_DEMO_DATA=false`, czyli domyślnie). Aplikacja nie wystartuje bez nich (fail-closed).
+
+| Zmienna / Plik | Opis | Uwagi |
+|---|---|---|
+| `ARNET_BOOTSTRAP_PANEL_CIDRS` | CIDR-y do autoryzacji panelu przy pierwszym uruchomieniu (bootstrap allowlist). | **Wymagane w produkcji.** Bez tego panel odrzuci wszystkie żądania (fail-closed). Można też ustawić `ARNET_BOOTSTRAP_PANEL_CIDRS_FILE` wskazujący na plik. |
+| `ARNET_AGENT_CA_CERT_FILE` | Ścieżka do certyfikatu CA agentów (PEM, ECDSA P-256). | **Wymagane w produkcji.** Oba pliki muszą być ustawione razem. Bez nich rejestracja agentów jest wyłączona (503 `pki_not_configured`). |
+| `ARNET_AGENT_CA_KEY_FILE` | Ścieżka do klucza prywatnego CA agentów (PEM, 0400). | **Wymagane w produkcji.** Musi stanowić parę z certyfikatem. |
+| `ARNET_COMMAND_SIGN_KEY_FILE` | Ścieżka do klucza ECDSA P-256 do podpisywania komend agentów (PEM, 0400). | **Wymagane w produkcji.** Bez niego agenci nowsze od F2 odrzucają komendy (niepodpisane). |
+| `ARNET_DB_DSN` | DSN PostgreSQL z `sslmode=require` lub `verify-full`. | **Wymagane w produkcji.** DSN musi zawierać `sslmode=require` lub `verify-full`. Dla lokalnego dewelopmentu: `ARNET_DB_SSLMODE=disable`. |
+| `ARNET_MASTER_KEY_FILE` | Ścieżka do klucza master (32 B, base64/hex) — szyfruje sekrety (TOTP, hasła Nakivo). | **Wymagane zawsze.** Generowanie: `arnet-server genkey`. |
+
+### Dodatkowe zalecane ustawienia produkcyjne
+
+| Zmienna | Opis | Domyślne |
+|---|---|---|
+| `ARNET_BOOTSTRAP_AGENT_CIDRS` | CIDR-y do autoryzacji agentów przy pierwszym uruchomieniu. | puste (opcjonalne) |
+| `ARNET_TRUSTED_PROXIES` | CIDR-y zaufanych proxy (np. Caddy, load balancer). | `127.0.0.1/32,::1/128` |
+| `ARNET_HEALTH_ALLOWED` | CIDR-y mające dostęp do `/healthz`. | `127.0.0.1/32,::1/128` |
+| `ARNET_PUBLIC_URL` | Publiczny URL panelu (dla linków w e-mailach, webhookach). | puste |
+| `ARNET_COOKIE_INSECURE` | `true` tylko dla lokalnego dev przez HTTP. | `false` |
+| `ARNET_AGENT_SERVER_PIN` | SHA-256 pin łańcucha TLS serwera na porcie 9443 (dla instalatora agenta). | puste (opcjonalne) |
+| `ARNET_AGENT_DIST_DIR` | Katalog z paczkami agenta Windows (ZIP/MSI). | `/opt/arnet/downloads` |
+| `ARNET_CADDY_ROOT_CRT` | Ścieżka do CA Caddy (dla instalatora agenta w trybie internal). | `/opt/arnet/caddy-local-root.crt` |
+| `ARNET_UPLOAD_DIR` | Katalog na załączniki (assets, ticketi). | `/var/lib/arnet/uploads` |
+| `ARNET_ALERT_LOG_FILE` | Plik logu alertów (akcja `write_to_file`). | `/var/log/arnet-alerts.log` |
+
+### Blokada danych demo w produkcji
+
+Od wersji 0.5.0 obrazy Docker budowane są z tagiem `BUILD_TAG=production`, który **blokuje** `ARNET_DEMO_DATA=true`. Próba uruchomienia z `ARNET_DEMO_DATA=true` na obrazie produkcyjnym zakończy się błędem:
+
+```
+ARNET_DEMO_DATA=true is not allowed in production builds (use BUILD_TAG=development for local testing)
+```
+
+Dla rozwoju lokalnego zbuduj obraz z `BUILD_TAG=development`:
+
+```bash
+docker build --build-arg BUILD_TAG=development -t arnet-server:dev .
+```
+
+### Przykład kompletnego `.env` produkcyjnego
+
+```bash
+# Baza — sslmode=require WYMAGANE
+ARNET_DB_DSN=postgres://arnet_app@db:5432/arnet?sslmode=require
+ARNET_DB_PASSWORD_FILE=/opt/arnet/secrets/db_app_password
+ARNET_MIGRATE_DSN=postgres://arnet_owner@db:5432/arnet?sslmode=require
+ARNET_MIGRATE_PASSWORD_FILE=/opt/arnet/secrets/db_owner_password
+
+# Master key (32 B base64)
+ARNET_MASTER_KEY_FILE=/opt/arnet/secrets/master.key
+
+# Bootstrap allowlisty (WYMAGANE)
+ARNET_BOOTSTRAP_PANEL_CIDRS=203.0.113.10/32,198.51.100.0/24
+ARNET_BOOTSTRAP_AGENT_CIDRS=198.51.100.0/24
+
+# Agent PKI (WYMAGANE w produkcji)
+ARNET_AGENT_CA_CERT_FILE=/opt/arnet/secrets/agent_ca.pem
+ARNET_AGENT_CA_KEY_FILE=/opt/arnet/secrets/agent_ca.key
+
+# Podpisywanie komend (WYMAGANE w produkcji)
+ARNET_COMMAND_SIGN_KEY_FILE=/opt/arnet/secrets/command_sign.key
+
+# Public URL (dla linków w mailach)
+ARNET_PUBLIC_URL=https://panel.ar-net.info
+
+# Inne
+ARNET_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.17.0.1/32
+ARNET_HEALTH_ALLOWED=127.0.0.1/32,::1/128
+ARNET_COOKIE_INSECURE=false
+ARNET_DEMO_DATA=false
+ARNET_AUTO_MIGRATE=true
+ARNET_WORKERS=embed
+```
+
 ## Załącznik A — instalacja natywna (systemd, bez Dockera)
 
 Dla środowisk, gdzie Docker jest niedozwolony. Pliki w `deploy/native/`.

@@ -56,7 +56,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	email := normEmail(req.Email)
@@ -64,7 +64,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad_request", "Podaj e-mail i hasło.")
 		return
 	}
-	generic := func() { writeErr(w, 401, "invalid_credentials", "Nieprawidłowy e-mail lub hasło.") }
+	generic := func() { s.writeErrI18n(w, r, 401, "invalid_credentials", "auth.login_failed", nil) }
 	u, err := s.Store.UserByEmail(r.Context(), email)
 	if errors.Is(err, store.ErrNotFound) {
 		if !s.loginRL.Allow(ip) {
@@ -207,7 +207,7 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 		Code         string `json:"code"`
 		RecoveryCode string `json:"recovery_code"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	if !neverLocks(c.User) && !s.loginRL.Allow("mfa:"+c.User.ID) {
@@ -228,7 +228,7 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 		}
 		if !ok {
 			s.failure(r, u, "bad_recovery_code")
-			writeErr(w, 401, "invalid_code", "Nieprawidłowy kod zapasowy.")
+			s.writeErrI18n(w, r, 401, "invalid_code", "auth.mfa_invalid_recovery", nil)
 			return
 		}
 		if _, err := s.Store.DB.Exec(r.Context(), `UPDATE users SET failed_attempts=0, locked_until=NULL, last_login_at=now() WHERE id=$1`, u.ID); err != nil {
@@ -244,7 +244,7 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 		step, ok := auth.VerifyTOTP(secret, req.Code, s.now(), u.TOTPLastStep)
 		if !ok {
 			s.failure(r, u, "bad_totp")
-			writeErr(w, 401, "invalid_code", "Nieprawidłowy kod TOTP.")
+			s.writeErrI18n(w, r, 401, "invalid_code", "auth.mfa_invalid_code", nil)
 			return
 		}
 		fresh, err := s.Store.MarkTOTPStep(r.Context(), u.ID, step, enrolling)
@@ -307,7 +307,7 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 		Current string `json:"current_password"`
 		New     string `json:"new_password"`
 	}
-	if !decode(w, r, &req) {
+	if !s.decode(w, r, &req) {
 		return
 	}
 	ok, err := auth.VerifyPassword(req.Current, c.User.PasswordHash)
