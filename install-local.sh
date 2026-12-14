@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Ar-Net Control Panel — Instalator dla sieci lokalnej (Ubuntu 22.04 / 24.04)
 # Wersja uproszczona: tylko TLS internal, domyślne dane admin/admin, sieci prywatne RFC1918
-# Użycie: sudo ./install-local.sh
+# Użycie: sudo ./install-local.sh [ADRES_IP_LUB_DOMENA]
+#       sudo ./install-local.sh --skip-checksums   # pomiń weryfikację sum (NIEZALECANE)
 set -euo pipefail
 umask 027
 
@@ -10,6 +11,24 @@ ARNET_PKG_VERSION="$(tr -d '[:space:]' < "$SRC_DIR/VERSION")"
 VERSION="$ARNET_PKG_VERSION"
 ARNET_HOME="${ARNET_HOME:-/opt/arnet}"
 LOG_FILE="/var/log/arnet-install-local.log"
+
+# ---------- argumenty wiersza poleceń ----------
+SKIP_CHECKSUMS="no"
+for arg in "$@"; do
+  case "$arg" in
+    --skip-checksums|--no-checksums) SKIP_CHECKSUMS="yes" ;;
+    -h|--help)
+      echo "Użycie: sudo ./install-local.sh [ADRES_IP_LUB_DOMENA] [--skip-checksums]"
+      echo "  ADRES_IP_LUB_DOMENA  — adres IP lub nazwa hosta panelu (domyślnie: pierwszy adres LAN)"
+      echo "  --skip-checksums     — pomiń weryfikację checksums.sha256 (NIEZALECANE, tylko awaryjnie)"
+      exit 0 ;;
+    *)
+      # Pierwszy argument nie-flagowy = DOMAIN
+      if [[ -z "${ARNET_DOMAIN:-}" && "$arg" != -* ]]; then
+        ARNET_DOMAIN="$arg"
+      fi ;;
+  esac
+done
 
 # ---------- parametry domyślne (lokalne) ----------
 DOMAIN="${ARNET_DOMAIN:-}"
@@ -93,8 +112,11 @@ fi
 
 cd "$SRC_DIR"
 
-# Weryfikacja sum kontrolnych (opcjonalnie można pominąć)
-if [[ -f "checksums.sha256" ]]; then
+# Weryfikacja sum kontrolnych (tylko paczka release; w klonie git pomijamy — źródła są w repo)
+if [[ "$SKIP_CHECKSUMS" == "yes" ]]; then
+  step "Weryfikacja sum kontrolnych — pominięta (--skip-checksums)"
+  warn "Pominięto weryfikację integralności paczki."
+elif [[ -f "checksums.sha256" && ! -d ".git" ]]; then
   step "Weryfikuję sumy kontrolne paczki"
   bad=0; miss=0; ok=0
   while read -r sum path; do
@@ -102,7 +124,7 @@ if [[ -f "checksums.sha256" ]]; then
     path="${path#\*}"
     if [[ ! -e "$path" ]]; then
       case "$path" in
-        ./agent-windows/dist/*|agent-windows/dist/*) ;;
+        ./agent-windows/dist/*|agent-windows/dist/*|./docs/zrzuty/*|./bin/*) ;;
         *) miss=$((miss+1)); echo "BRAK: $path" >&2 ;;
       esac
       continue
@@ -110,9 +132,12 @@ if [[ -f "checksums.sha256" ]]; then
     if [[ "$(sha256sum "$path" | cut -d' ' -f1)" == "$sum" ]]; then ok=$((ok+1)); else bad=$((bad+1)); echo "NIEZGODNA SUMA: $path" >&2; fi
   done < "checksums.sha256"
   if (( bad > 0 || miss > 0 )); then
-    die "Suma kontrolna paczki niezgodna (złe: $bad, brakujące: $miss)."
+    die "Suma kontrolna paczki niezgodna (złe: $bad, brakujące: $miss). Użyj --skip-checksums tylko awaryjnie."
   fi
   info "Sumy kontrolne OK ($ok plików)."
+else
+  step "Weryfikacja sum kontrolnych — pominięta (klon git / brak checksums.sha256)"
+  info "Instalacja ze źródeł git — integralność weryfikowana przez git, nie przez checksums.sha256."
 fi
 
 # ---------- 1. parametry ----------

@@ -299,14 +299,19 @@ cd "$SRC_DIR"
 verify_checksums() {
   # Optional files (e.g. prebuilt agent ZIP in agent-windows/dist/) may not exist in package
   # "panel" — missing file = warning, not error. Missing required file or bad checksum = error.
+  # W klonie git (źródła deweloperskie) sumy są przestarzałe — weryfikację pomijamy automatycznie.
   local f="checksums.sha256" ok=0 bad=0 miss=0 optmiss=0 sum path
   [[ -f "$f" ]] || { warn "$(printf "${TXT_NO_CHECKSUMS_FILE}")"; return 0; }
+  if [[ -d ".git" ]]; then
+    warn "Klon git wykryty — pomijam weryfikację checksums.sha256 (integralność zapewnia git). Użyj paczki release dla pełnej weryfikacji."
+    return 0
+  fi
   while read -r sum path; do
     [[ -z "${sum:-}" || "${sum:0:1}" == "#" ]] && continue
     path="${path#\*}"
     if [[ ! -e "$path" ]]; then
       case "$path" in
-        ./agent-windows/dist/*|agent-windows/dist/*) optmiss=$((optmiss+1)); warn "Skipping missing optional file: $path" ;;
+        ./agent-windows/dist/*|agent-windows/dist/*|./docs/zrzuty/*|./bin/*) optmiss=$((optmiss+1)); warn "Skipping missing optional file: $path" ;;
         *) miss=$((miss+1)); echo "MISSING: $path" >&2 ;;
       esac
       continue

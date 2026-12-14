@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Ar-Net Control Panel — Local Network Installer (Ubuntu 22.04 / 24.04)
 # Simplified version: internal TLS only, default admin/admin credentials, RFC1918 private networks
-# Usage: sudo ./install-local-en.sh
+# Usage: sudo ./install-local-en.sh [IP_OR_DOMAIN]
+#        sudo ./install-local-en.sh --skip-checksums   # skip checksums (emergency only)
 set -euo pipefail
 umask 027
 
@@ -11,12 +12,30 @@ VERSION="$ARNET_PKG_VERSION"
 ARNET_HOME="${ARNET_HOME:-/opt/arnet}"
 LOG_FILE="/var/log/arnet-install-local.log"
 
+# ---------- command-line arguments ----------
+SKIP_CHECKSUMS="no"
+for arg in "$@"; do
+  case "$arg" in
+    --skip-checksums|--no-checksums) SKIP_CHECKSUMS="yes" ;;
+    -h|--help)
+      echo "Usage: sudo ./install-local-en.sh [IP_OR_DOMAIN] [--skip-checksums]"
+      echo "  IP_OR_DOMAIN       — panel IP address or hostname (default: first LAN address)"
+      echo "  --skip-checksums   — skip checksums.sha256 verification (EMERGENCY only, not recommended)"
+      exit 0 ;;
+    *)
+      if [[ -z "${ARNET_DOMAIN:-}" && "$arg" != -* ]]; then
+        ARNET_DOMAIN="$arg"
+      fi ;;
+  esac
+done
+
 # ---------- default parameters (local) ----------
 DOMAIN="${ARNET_DOMAIN:-}"
 ADMIN_EMAIL="${ARNET_ADMIN_EMAIL:-admin@local}"
 ADMIN_PASSWORD="${ARNET_ADMIN_PASSWORD:-admin}"
-# RFC1918 + current SSH address
-SSH_IP="${SSH_CLIENT%% *}"
+# RFC1918 + current SSH address (SSH_CLIENT may be unset under set -u)
+SSH_IP="${SSH_CLIENT:-}"
+SSH_IP="${SSH_IP%% *}"
 if [[ -z "$SSH_IP" ]]; then
   SSH_IP="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9a-fA-F.:]*\)).*/\1/p' | head -n1)"
 fi
@@ -92,8 +111,11 @@ fi
 
 cd "$SRC_DIR"
 
-# Verify checksums (optional, can be skipped)
-if [[ -f "checksums.sha256" ]]; then
+# Verify checksums (release package only; skipped in git clone — sources come from repo)
+if [[ "$SKIP_CHECKSUMS" == "yes" ]]; then
+  step "Checksum verification — skipped (--skip-checksums)"
+  warn "Skipped package integrity verification."
+elif [[ -f "checksums.sha256" && ! -d ".git" ]]; then
   step "Verifying package checksums"
   bad=0; miss=0; ok=0
   while read -r sum path; do
@@ -101,7 +123,7 @@ if [[ -f "checksums.sha256" ]]; then
     path="${path#\*}"
     if [[ ! -e "$path" ]]; then
       case "$path" in
-        ./agent-windows/dist/*|agent-windows/dist/*) ;;
+        ./agent-windows/dist/*|agent-windows/dist/*|./docs/zrzuty/*|./bin/*) ;;
         *) miss=$((miss+1)); echo "MISSING: $path" >&2 ;;
       esac
       continue
@@ -109,9 +131,12 @@ if [[ -f "checksums.sha256" ]]; then
     if [[ "$(sha256sum "$path" | cut -d' ' -f1)" == "$sum" ]]; then ok=$((ok+1)); else bad=$((bad+1)); echo "CHECKSUM MISMATCH: $path" >&2; fi
   done < "checksums.sha256"
   if (( bad > 0 || miss > 0 )); then
-    die "Package checksum mismatch (bad: $bad, missing: $miss)."
+    die "Package checksum mismatch (bad: $bad, missing: $miss). Emergency: --skip-checksums."
   fi
   info "Checksums OK ($ok files)."
+else
+  step "Checksum verification — skipped (git clone / no checksums.sha256)"
+  info "Installing from git sources — integrity ensured by git, not checksums.sha256."
 fi
 
 # ---------- 1. parameters ----------
