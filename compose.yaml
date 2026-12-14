@@ -65,11 +65,22 @@ services:
       ARNET_AGENT_DIST_DIR: /opt/arnet/downloads
       ARNET_UPLOAD_DIR: /var/lib/arnet/uploads
       ARNET_CADDY_ROOT_CRT: /opt/arnet/caddy-local-root.crt
+      # Session recording (remote desktop) — local disk storage
+      ARNET_RECORDING_ENABLED: ${ARNET_RECORDING_ENABLED:-true}
+      ARNET_RECORDING_STORAGE: ${ARNET_RECORDING_STORAGE:-local}
+      ARNET_RECORDING_LOCAL_PATH: /var/lib/arnet/recordings
+      ARNET_RECORDING_CHUNK_DURATION: ${ARNET_RECORDING_CHUNK_DURATION:-30}
+      ARNET_RECORDING_MAX_DURATION: ${ARNET_RECORDING_MAX_DURATION:-28800}
+      ARNET_RECORDING_REQUIRE_CONSENT: ${ARNET_RECORDING_REQUIRE_CONSENT:-false}
+      ARNET_RECORDING_MIME_TYPE: ${ARNET_RECORDING_MIME_TYPE:-video/webm}
+      ARNET_RECORDING_VIDEO_CODEC: ${ARNET_RECORDING_VIDEO_CODEC:-vp9}
+      ARNET_RECORDING_AUDIO_CODEC: ${ARNET_RECORDING_AUDIO_CODEC:-opus}
       TZ: Europe/Warsaw
     secrets: [db_owner_password, db_app_password, master_key, agent_ca_cert, agent_ca_key, command_sign_key]
     volumes:
       - ./downloads:/opt/arnet/downloads:ro
       - ./data/uploads:/var/lib/arnet/uploads
+      - ./recordings:/var/lib/arnet/recordings
       - ./caddy-local-root.crt:/opt/arnet/caddy-local-root.crt:ro
     # edge: outbound LAN (Nakivo Director etc.); backend/proxy stay internal
     networks:

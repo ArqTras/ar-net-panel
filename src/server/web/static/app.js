@@ -147,6 +147,13 @@
   let shellRoot = null; // persistent console layout (nav reuse across routes)
   let statusClockTimer = null;
   let statusTotalsTimer = null;
+  function debounce(fn, ms) {
+    let t = null;
+    return (...args) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn.apply(null, args), ms);
+    };
+  }
   let dgFilePathPrefix = ""; // DataGuard file-audit path filter (Wave 11)
   let _atlasUsersQ = "";
   let _atlasAssetsQ = "";
@@ -806,6 +813,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ["mobile", "t:nav.mobile", "t:nav.mobile.desc"],
       ["o-programie", "t:nav.about", "t:nav.about.desc"],
       ["produkt", "t:nav.product", "t:nav.product.desc"],
+    ], more: [
+      ["nagrania", "t:nav.recordings", "t:nav.recordings.desc"],
     ]},
   ];
   // Admin klienta (rola client): operator w swoim tenancie — bez Administracji MSP (klienci/loginy/IP/audyt globalny).
@@ -855,6 +864,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ["mobile", "t:nav.mobile", "t:nav.client.mobile.desc"],
       ["ustawienia", "t:nav.settings", "t:nav.settings.desc"],
       ["produkt", "t:nav.product", "t:nav.product.desc"],
+    ], more: [
+      ["nagrania", "t:nav.recordings", "t:nav.recordings.desc"],
     ]},
   ];
   const NAV_ADMIN = [
@@ -938,6 +949,7 @@ document.addEventListener('DOMContentLoaded', () => {
     przywracanie: ["t:nav.backup", "t:nav.restore"],
     agenci: ["t:nav.platform", "t:nav.agents"],
     skrypty: ["t:nav.platform", "t:nav.scripts"],
+    nagrania: ["t:nav.platform", "t:nav.recordings"],
     "platforma/profile-agentow": ["t:nav.platform", "t:nav.agent_profiles"],
     regulacje: ["t:nav.platform", "t:nav.compliance"],
     "o-programie": ["t:nav.platform", "t:nav.about"],
@@ -2001,6 +2013,7 @@ document.addEventListener('DOMContentLoaded', () => {
       "helpdesk/kpi": viewHDKPIDashboard,
       mobile: viewMobileDevices,
       "dataguard/acls": viewDataGuardACLs,
+      nagrania: viewRecordings,
     };
     const routeFull = state.route.split("?")[0];
     const handler = views[routeFull] || views[r];
@@ -5081,6 +5094,112 @@ Get-Service ArNetAgent
     } }, "Zaplanuj…");
     return h("span", { class: "row-actions" }, scan, installOne, installAll, schedule);
   }
+
+  // ---------- Nagrania sesji (Remote Desktop Recording) ----------
+  function viewRecordings() {
+    return loadInto(async () => {
+      const q = inp({ placeholder: t("t:common.search") || t("t:search.global_placeholder") || "Szukaj…", type: "search" });
+      const st = sel([
+        ["", "t:recordings.all_statuses"],
+        ["recording", "t:recordings.status.recording"],
+        ["completed", "t:recordings.status.completed"],
+        ["failed", "t:recordings.status.failed"],
+        ["partial", "t:recordings.status.partial"],
+      ], "");
+      const box = h("div");
+      const draw = async () => {
+        const params = new URLSearchParams();
+        if (st.value) params.set("status", st.value);
+        if (q.value.trim()) params.set("q", q.value.trim());
+        params.set("limit", "100");
+        let r;
+        try {
+          r = await api("GET", "/remote/recordings?" + params.toString());
+        } catch (e) {
+          box.replaceChildren(h("p", { class: "err" }, e.message));
+          return;
+        }
+        const recs = (r.recordings || []).filter((rec) => {
+          const term = q.value.toLowerCase();
+          if (!term) return true;
+          const hay = [rec.id, rec.session_id, rec.agent_id, rec.recorded_by, rec.status].join(" ").toLowerCase();
+          return hay.includes(term);
+        });
+        const statusBadge = (s) => {
+          const cls = s === "recording" ? "badge warn" : s === "completed" ? "badge ok" : s === "failed" ? "badge err" : "badge";
+          return h("span", { class: cls }, "t:recordings.status." + (s || "unknown"));
+        };
+        box.replaceChildren(
+          recs.length === 0
+            ? h("p", { class: "muted" }, "t:recordings.empty")
+            : table(
+                ["ID", "t:recordings.session", "t:recordings.agent", "t:recordings.recorded_by", "t:recordings.started", "t:recordings.duration", "t:recordings.size", "t:recordings.status", ""],
+                recs.map((rec) => h("tr", {},
+                  h("td", { class: "mono small" }, (rec.id || "").slice(0, 8) + "…"),
+                  h("td", { class: "mono small" }, (rec.session_id || "").slice(0, 8) + "…"),
+                  h("td", { class: "mono small" }, (rec.agent_id || "").slice(0, 8) + "…"),
+                  h("td", { class: "mono small" }, (rec.recorded_by || "").slice(0, 8) + "…"),
+                  h("td", {}, formatDate(rec.started_at)),
+                  h("td", {}, rec.duration_seconds ? formatRecDuration(rec.duration_seconds) : "—"),
+                  h("td", {}, rec.total_size_bytes ? formatRecBytes(rec.total_size_bytes) : "—"),
+                  h("td", {}, statusBadge(rec.status)),
+                  h("td", {}, h("span", { class: "row-actions" },
+                    rec.status === "completed" || rec.status === "partial"
+                      ? h("a", { class: "btn sm", href: "/api/v1/remote/recordings/" + rec.id + "/file", download: "recording-" + rec.id.slice(0, 8) + ".webm", title: "t:recordings.download" }, "⬇ " + t("t:recordings.download"))
+                      : null,
+                    rec.status === "completed" || rec.status === "partial"
+                      ? h("button", { class: "btn sm", onclick: () => playRecording(rec.id) }, "▶ " + t("t:recordings.play"))
+                      : null,
+                    can("admin")
+                      ? h("button", { class: "btn sm danger", onclick: async () => {
+                          if (!confirm(t("t:recordings.delete_confirm"))) return;
+                          try {
+                            await api("DELETE", "/remote/recordings/" + rec.id);
+                            draw();
+                          } catch (e) { alert(e.message); }
+                        } }, "✕ " + t("t:common.delete"))
+                      : null,
+                  ))
+                ))
+              )
+        );
+      };
+      q.addEventListener("input", debounce(draw, 300));
+      st.addEventListener("change", draw);
+      draw();
+      return h("section", { class: "card" },
+        h("h2", {}, "🎥 " + t("t:nav.recordings")),
+        h("p", { class: "note" }, "t:recordings.description"),
+        h("div", { class: "toolbar filters" }, q, st),
+        box);
+    });
+  }
+
+  function formatRecDuration(seconds) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    if (h > 0) return h + "h " + String(m).padStart(2, "0") + "m";
+    return m + "m " + String(s).padStart(2, "0") + "s";
+  }
+
+  function formatRecBytes(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+  }
+
+  function playRecording(recordingId) {
+    // Open in new window with video player
+    const w = window.open("", "_blank", "width=960,height=600");
+    if (!w) return;
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recording ${recordingId.slice(0, 8)}</title>
+      <style>body{margin:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh}video{max-width:100%;max-height:100%}</style>
+      </head><body><video controls autoplay src="/api/v1/remote/recordings/${encodeURIComponent(recordingId)}/file"></video></body></html>`);
+    w.document.close();
+  }
+
   function viewAgentPage(id, tabName, listBase) {
     const base = listBase === "agenci" ? "agenci" : "computers";
     const listHref = "#/" + base;

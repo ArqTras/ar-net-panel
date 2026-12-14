@@ -274,7 +274,7 @@ func Load(needMasterKey bool) (*Config, error) {
 
 	// Recording configuration
 	c.RecordingEnabled = envBool("ARNET_RECORDING_ENABLED", false)
-	c.RecordingStorage = env("ARNET_RECORDING_STORAGE", "s3")
+	c.RecordingStorage = env("ARNET_RECORDING_STORAGE", "local")
 	c.RecordingS3Endpoint = env("ARNET_RECORDING_S3_ENDPOINT", "")
 	c.RecordingS3Bucket = env("ARNET_RECORDING_S3_BUCKET", "")
 	c.RecordingS3Region = env("ARNET_RECORDING_S3_REGION", "us-east-1")

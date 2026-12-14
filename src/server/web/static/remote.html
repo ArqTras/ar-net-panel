@@ -23,6 +23,20 @@
       </label>
       <button type="button" class="rd-btn" id="rd-pull" title="Pobierz plik z hosta" hidden>Pobierz…</button>
       <button type="button" class="rd-btn" id="rd-fit" title="Przełącz dopasowanie / 1:1">1:1</button>
+      <!-- Recording controls -->
+      <div class="rd-rec-group" id="rd-rec-group" hidden>
+        <button type="button" class="rd-btn rd-rec-start" id="rd-rec-start" title="Rozpocznij nagrywanie sesji">
+          <span class="rd-rec-icon">●</span> Nagraj
+        </button>
+        <button type="button" class="rd-btn rd-rec-stop danger" id="rd-rec-stop" title="Zatrzymaj nagrywanie sesji" hidden>
+          <span class="rd-rec-icon rd-rec-pulse">●</span> Zatrzymaj
+        </button>
+        <div class="rd-rec-indicator" id="rd-rec-indicator" hidden>
+          <span class="rd-rec-dot rd-rec-pulse"></span>
+          <span class="rd-rec-text">REC</span>
+          <span class="rd-rec-time" id="rd-rec-time">00:00</span>
+        </div>
+      </div>
       <button type="button" class="rd-btn danger" id="rd-end">Zakończ</button>
     </div>
   </header>

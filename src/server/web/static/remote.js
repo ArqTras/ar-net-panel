@@ -32,6 +32,16 @@
   let paintBusy = false;
   let pendingPaint = null;
   let streamOkAt = 0;
+  // Recording state
+  let recording = false;
+  let recordingId = "";
+  let recordingStartTime = 0;
+  let recordingTimer = null;
+  const recGroup = document.getElementById("rd-rec-group");
+  const recStartBtn = document.getElementById("rd-rec-start");
+  const recStopBtn = document.getElementById("rd-rec-stop");
+  const recIndicator = document.getElementById("rd-rec-indicator");
+  const recTimeEl = document.getElementById("rd-rec-time");
 
   const stage = document.getElementById("rd-stage");
   const scaler = document.getElementById("rd-scaler");
@@ -305,6 +315,76 @@
         } catch (e) { setStatus("Maska: " + (e.message || e)); }
       };
     }
+
+    // Recording controls - available in all sessions (view-only too)
+    if (recGroup && recStartBtn && recStopBtn && recIndicator && recTimeEl) {
+      recGroup.hidden = false;
+      recStartBtn.onclick = async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        try {
+          const data = await api("POST", "/remote/" + encodeURIComponent(sessionId) + "/recording/start", { totp_code: "" });
+          recording = true;
+          recordingId = data.recording_id;
+          recordingStartTime = Date.now();
+          recStartBtn.hidden = true;
+          recStopBtn.hidden = false;
+          recIndicator.hidden = false;
+          startRecordingTimer();
+          setStatus("Nagranie rozpoczęte (ID: " + recordingId + ")");
+        } catch (e) {
+          setStatus("Rozpocznij nagranie: " + (e.message || e));
+        }
+      };
+      recStopBtn.onclick = async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!recordingId) return;
+        try {
+          const data = await api("POST", "/remote/recordings/" + encodeURIComponent(recordingId) + "/stop", {});
+          recording = false;
+          stopRecordingTimer();
+          recStartBtn.hidden = false;
+          recStopBtn.hidden = true;
+          recIndicator.hidden = true;
+          setStatus("Nagranie zakończone: " + formatDuration(data.duration_sec) + ", " + formatBytes(data.size_bytes));
+        } catch (e) {
+          setStatus("Zatrzymaj nagranie: " + (e.message || e));
+        }
+      };
+    }
+  }
+
+  function startRecordingTimer() {
+    if (recordingTimer) return;
+    recordingTimer = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+      recTimeEl.textContent = formatDuration(elapsed);
+    }, 1000);
+    // Initial update
+    recTimeEl.textContent = formatDuration(0);
+  }
+
+  function stopRecordingTimer() {
+    if (recordingTimer) {
+      clearInterval(recordingTimer);
+      recordingTimer = null;
+    }
+  }
+
+  function formatDuration(seconds) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    return m + ":" + String(s).padStart(2, "0");
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    return (bytes / (1024 * 1024 * 1024)).toFixed(1) + " GB";
   }
 
   fitBtn.textContent = "1:1";

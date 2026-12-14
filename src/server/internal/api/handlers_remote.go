@@ -3,7 +3,10 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -1200,6 +1203,124 @@ func (s *Server) handleRemoteRecordingPlayback(w http.ResponseWriter, r *http.Re
 		"url":    url,
 		"expiry": int64(expiry.Seconds()),
 	})
+}
+
+// handleRemoteRecordingFile godoc
+// @Summary Download recording file directly (local storage)
+// @Description Serve the recording file directly from local storage for download/playback.
+// @Tags Remote Desktop Recording
+// @Security CookieAuth
+// @Produce application/octet-stream
+// @Param id path string true "Recording ID (UUID)" format(uuid)
+// @Success 200 {file} binary "Recording file (WebM)"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Recording not found"
+// @Router /remote/recordings/{id}/file [get]
+func (s *Server) handleRemoteRecordingFile(w http.ResponseWriter, r *http.Request) {
+	recordingID := chi.URLParam(r, "id")
+	if !reUUID.MatchString(recordingID) {
+		writeErr(w, 404, "not_found", "Nie znaleziono nagrania.")
+		return
+	}
+
+	if current(r) == nil {
+		writeErr(w, 401, "unauthorized", "Wymagane zalogowanie.")
+		return
+	}
+
+	// Get recording metadata from database
+	var sessionID, storageBackend, storageKeyPrefix, status string
+	var totalSize int64
+	err := s.Store.DB.QueryRow(r.Context(), `
+		SELECT session_id::text, storage_backend, storage_key_prefix, status, COALESCE(total_size_bytes, 0)
+		FROM remote_session_recordings WHERE id=$1::uuid`, recordingID).
+		Scan(&sessionID, &storageBackend, &storageKeyPrefix, &status, &totalSize)
+	if err == pgx.ErrNoRows {
+		writeErr(w, 404, "not_found", "Nie znaleziono nagrania.")
+		return
+	}
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
+
+	// Verify access
+	if !s.remoteSessionVisible(w, r, sessionID) {
+		return
+	}
+
+	// For S3 storage, redirect to presigned URL
+	if storageBackend == "s3" {
+		expiry := 3600 * time.Second
+		// Try to get presigned URL from recording manager or generate directly
+		url := fmt.Sprintf("/api/v1/remote/recordings/%s/download?expiry=%d", recordingID, int(expiry.Seconds()))
+		http.Redirect(w, r, url, http.StatusTemporaryRedirect)
+		return
+	}
+
+	// Local storage: serve file directly
+	localPath := s.Cfg.RecordingLocalPath
+	if localPath == "" {
+		localPath = "/var/lib/arnet/recordings"
+	}
+
+	// For chunked recordings, we need to concatenate chunks or serve the playlist
+	// For simplicity, serve the first chunk or generate a combined file
+	// Check if there's a combined file first
+	combinedPath := filepath.Join(localPath, storageKeyPrefix, "recording.webm")
+	if _, err := os.Stat(combinedPath); err == nil {
+		// Serve combined file
+		serveRecordingFile(w, r, combinedPath, "video/webm", totalSize)
+		return
+	}
+
+	// Otherwise, look for chunks and serve them as a playlist or first chunk
+	chunkPattern := filepath.Join(localPath, storageKeyPrefix, "chunk_*.webm")
+	matches, err := filepath.Glob(chunkPattern)
+	if err != nil || len(matches) == 0 {
+		writeErr(w, 404, "not_found", "Plik nagrania nie został znaleziony na dysku.")
+		return
+	}
+
+	// For playback in browser, we need to serve chunks in order
+	// Generate a simple WebM by concatenating chunks (works for MediaRecorder output)
+	if len(matches) == 1 {
+		serveRecordingFile(w, r, matches[0], "video/webm", 0)
+		return
+	}
+
+	// Multiple chunks: concatenate on-the-fly and stream
+	w.Header().Set("Content-Type", "video/webm")
+	w.Header().Set("Content-Disposition", "inline; filename=recording-"+recordingID[:8]+".webm")
+	if totalSize > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(totalSize, 10))
+	}
+
+	for _, chunkPath := range matches {
+		f, err := os.Open(chunkPath)
+		if err != nil {
+			continue
+		}
+		_, _ = io.Copy(w, f)
+		f.Close()
+	}
+}
+
+// serveRecordingFile serves a single recording file with proper headers
+func serveRecordingFile(w http.ResponseWriter, r *http.Request, path, contentType string, size int64) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		writeErr(w, 404, "not_found", "Plik nie istnieje.")
+		return
+	}
+	if size <= 0 {
+		size = fi.Size()
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("Content-Disposition", "inline; filename="+filepath.Base(path))
+	w.Header().Set("Accept-Ranges", "bytes")
+	http.ServeFile(w, r, path)
 }
 
 // handleRemoteRecordingDelete godoc

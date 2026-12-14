@@ -29,6 +29,52 @@ html, body {
 }
 .rd-btn:hover { border-color: var(--accent); }
 .rd-btn.danger { background: #3a1520; border-color: #7f1d1d; }
+
+/* Recording controls */
+.rd-rec-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+  margin-left: 8px;
+}
+.rd-rec-icon {
+  font-size: 10px;
+  margin-right: 4px;
+}
+.rd-rec-start .rd-rec-icon { color: var(--danger); }
+.rd-rec-stop .rd-rec-icon { color: var(--text); }
+.rd-rec-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid var(--danger);
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: monospace;
+}
+.rd-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  flex-shrink: 0;
+}
+.rd-rec-pulse {
+  animation: rd-rec-pulse 1s ease-in-out infinite;
+}
+@keyframes rd-rec-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.rd-rec-time {
+  font-variant-numeric: tabular-nums;
+  min-width: 5ch;
+}
 .rd-stage {
   position: relative;
   height: calc(100% - 44px); width: 100%;

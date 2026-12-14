@@ -173,6 +173,9 @@ docker compose version >/dev/null || die "Brak 'docker compose' (plugin Compose 
 step "Przygotowuję $ARNET_HOME"
 install -d -m 0750 "$ARNET_HOME" "$ARNET_HOME/deploy" "$ARNET_HOME/bin" "$ARNET_HOME/src" "$ARNET_HOME/tls" "$ARNET_HOME/pki"
 install -d -m 0700 "$ARNET_HOME/secrets" "$ARNET_HOME/backups"
+# Katalog na nagrania sesji pulpitu zdalnego (lokalny dysk)
+install -d -m 0750 "$ARNET_HOME/recordings"
+install -d -m 0750 "$ARNET_HOME/data/uploads"
 cp -f compose.yaml Dockerfile .dockerignore VERSION "$ARNET_HOME/"
 rm -rf "$ARNET_HOME/tools"; cp -r tools "$ARNET_HOME/tools"; chmod 0755 "$ARNET_HOME/tools/"*.sh
 cp -rf deploy/. "$ARNET_HOME/deploy/"
@@ -241,6 +244,16 @@ ARNET_DEMO_DATA=${DEMO}
 ARNET_DB_IMAGE=postgres:16
 ARNET_CADDY_IMAGE=caddy:2
 ARNET_AGENT_SERVER_PIN=
+# Session recording (remote desktop) — local storage on disk
+ARNET_RECORDING_ENABLED=true
+ARNET_RECORDING_STORAGE=local
+ARNET_RECORDING_LOCAL_PATH=/var/lib/arnet/recordings
+ARNET_RECORDING_CHUNK_DURATION=30
+ARNET_RECORDING_MAX_DURATION=28800
+ARNET_RECORDING_REQUIRE_CONSENT=false
+ARNET_RECORDING_MIME_TYPE=video/webm
+ARNET_RECORDING_VIDEO_CODEC=vp9
+ARNET_RECORDING_AUDIO_CODEC=opus
 ENV
 chmod 600 "$ARNET_HOME/.env"
 

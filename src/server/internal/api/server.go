@@ -602,6 +602,7 @@ r.Post("/agents/{id}/rsop/collect", s.handleAgentRsopCollect)
 					r.Get("/remote/recordings", s.handleRemoteRecordingList)
 					r.Get("/remote/recordings/{id}/download", s.handleRemoteRecordingDownload)
 					r.Get("/remote/recordings/{id}/playback", s.handleRemoteRecordingPlayback)
+					r.Get("/remote/recordings/{id}/file", s.handleRemoteRecordingFile)
 					r.Delete("/remote/recordings/{id}", s.handleRemoteRecordingDelete)
 					})
 					r.Group(func(r chi.Router) {
