@@ -15,8 +15,9 @@ LOG_FILE="/var/log/arnet-install-local.log"
 DOMAIN="${ARNET_DOMAIN:-}"
 ADMIN_EMAIL="${ARNET_ADMIN_EMAIL:-admin@local}"
 ADMIN_PASSWORD="${ARNET_ADMIN_PASSWORD:-admin}"
-# RFC1918 + bieżący adres SSH
-SSH_IP="${SSH_CLIENT%% *}"
+# RFC1918 + bieżący adres SSH (SSH_CLIENT może być nieustawiony przy set -u)
+SSH_IP="${SSH_CLIENT:-}"
+SSH_IP="${SSH_IP%% *}"
 if [[ -z "$SSH_IP" ]]; then
   SSH_IP="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9a-fA-F.:]*\)).*/\1/p' | head -n1)"
 fi
