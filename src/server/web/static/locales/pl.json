@@ -854,5 +854,12 @@
   "wu.scan_desc": "Wyszukaj brakujące aktualizacje (WUA).",
   "wu.scan_queued": "Skan zlecony",
   "wu.scan_title": "Skan WU — ",
-  "wu.schedule_title": "Zaplanuj instalację — "
+  "wu.schedule_title": "Zaplanuj instalację — ",
+  "offline.online": "Połączono z siecią",
+  "offline.offline": "Pracujesz w trybie offline. Zmiany zsynchronizują się po przywróceniu połączenia.",
+  "offline.stale_data": "Dane mogą być nieaktualne (tryb offline)",
+  "offline.using_cached": "Używanie danych z pamięci podręcznej",
+  "offline.queued_sync": "Zapytanie dodano do kolejki synchronizacji",
+  "offline.sync_success": "Synchronizacja zakończona pomyślnie",
+  "offline.sync_item_success": "Element zsynchronizowany"
 }

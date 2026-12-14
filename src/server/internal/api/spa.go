@@ -3,14 +3,17 @@ package api
 import (
 	"io/fs"
 	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"strings"
 )
 
 var (
-	reAppCSS = regexp.MustCompile(`href="/app\.css(?:\?[^"]*)?"`)
-	reAppJS  = regexp.MustCompile(`src="/app\.js(?:\?[^"]*)?"`)
+	reAppCSS       = regexp.MustCompile(`href="/app\.css(?:\?[^"]*)?"`)
+	reAppJS        = regexp.MustCompile(`src="/app\.js(?:\?[^"]*)?"`)
+	rePWAEnabled   = regexp.MustCompile(`<!-- ARNET_PWA_ENABLED -->`)
+	reSWVersion    = regexp.MustCompile(`<!-- ARNET_SW_VERSION -->`)
 )
 
 // spa serves embedded static assets; unknown paths fall back to index.html.
@@ -25,6 +28,28 @@ func (s *Server) spa() http.Handler {
 		if p == "" {
 			p = "index.html"
 		}
+
+		// PWA files - serve with appropriate headers
+		switch p {
+		case "manifest.json":
+			w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+			servePath := "/" + p
+			rServe := r.Clone(r.Context())
+			rServe.URL.Path = servePath
+			fileServer.ServeHTTP(w, rServe)
+			return
+		case "sw.js":
+			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Service-Worker-Allowed", "/")
+			servePath := "/" + p
+			rServe := r.Clone(r.Context())
+			rServe.URL.Path = servePath
+			fileServer.ServeHTTP(w, rServe)
+			return
+		}
+
 		// Pretty public docs URLs (no login) — map to static HTML.
 		switch p {
 		case "dokumentacja", "dokumentacja/":
@@ -44,6 +69,7 @@ func (s *Server) spa() http.Handler {
 			return
 		}
 		// index.html: bust app.js/css cache with panel version query.
+		// Also inject PWA environment variables.
 		if p == "index.html" {
 			raw, err := fs.ReadFile(s.Static, "index.html")
 			if err != nil {
@@ -57,6 +83,19 @@ func (s *Server) spa() http.Handler {
 			html := string(raw)
 			html = reAppCSS.ReplaceAllString(html, `href="/app.css?v=`+ver+`"`)
 			html = reAppJS.ReplaceAllString(html, `src="/app.js?v=`+ver+`"`)
+			
+			// Inject PWA config
+			pwaEnabled := "false"
+			if os.Getenv("ARNET_PWA_ENABLED") == "true" {
+				pwaEnabled = "true"
+			}
+			swVersion := os.Getenv("ARNET_SW_VERSION")
+			if swVersion == "" {
+				swVersion = ver
+			}
+			html = rePWAEnabled.ReplaceAllString(html, pwaEnabled)
+			html = reSWVersion.ReplaceAllString(html, swVersion)
+			
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
 			w.WriteHeader(200)
@@ -68,6 +107,8 @@ func (s *Server) spa() http.Handler {
 		} else if (p == "app.js" || p == "app.css") && r.URL.Query().Get("v") != "" {
 			// Versioned URL from index — safe to cache until next deploy.
 			w.Header().Set("Cache-Control", "public, max-age=86400, immutable")
+		} else if strings.HasPrefix(p, "icons/") {
+			w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")
 		}

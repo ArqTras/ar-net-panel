@@ -4,20 +4,138 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#070a14">
-  <title>Ar-Net Control Panel</title>
+  <meta name="theme-color" content="#0d9488" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#070a14" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Panel zarządzania siecią i infrastrukturą Ar-Net">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ar-Net">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192x192.svg">
+  <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-192x192.svg">
+  <link rel="apple-touch-icon" sizes="167x167" href="/icons/icon-192x192.svg">
   <link rel="stylesheet" href="/app.css">
   <!-- i18next for internationalization -->
   <script src="https://cdn.jsdelivr.net/npm/i18next@23.11.5/dist/umd/i18next.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/i18next-http-backend@2.5.2/dist/umd/i18nextHttpBackend.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/i18next-browser-languagedetector@8.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js"></script>
   <script src="/app.js" defer></script>
+  <!-- PWA Service Worker Registration -->
+  <script>
+    // Service Worker registration - only in production when ARNET_PWA_ENABLED=true
+    if ('serviceWorker' in navigator) {
+      const pwaEnabled = '<!-- ARNET_PWA_ENABLED -->' === 'true' || location.hostname !== 'localhost';
+      if (pwaEnabled) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js?v=<!-- ARNET_SW_VERSION -->')
+            .then(reg => {
+              console.log('[PWA] Service Worker registered:', reg.scope);
+              // Check for updates periodically
+              setInterval(() => reg.update(), 60 * 60 * 1000);
+              
+              // Listen for updates
+              reg.addEventListener('updatefound', () => {
+                const newWorker = reg.installing;
+                newWorker.addEventListener('statechange', () => {
+                  if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                    // New version available - notify user
+                    showUpdateAvailable();
+                  }
+                });
+              });
+            })
+            .catch(err => console.error('[PWA] SW registration failed:', err));
+        });
+        
+        // Listen for messages from SW
+        navigator.serviceWorker.addEventListener('message', event => {
+          if (event.data?.type === 'SYNC_SUCCESS') {
+            showToast('Synchronizacja zakończona: ' + event.data.url, 'success');
+          }
+        });
+      }
+    }
+    
+    // Online/offline detection
+    function updateOnlineStatus() {
+      const indicator = document.getElementById('online-indicator');
+      if (indicator) {
+        indicator.textContent = navigator.onLine ? 'Online' : 'Offline';
+        indicator.className = 'online-indicator ' + (navigator.onLine ? 'online' : 'offline');
+        indicator.setAttribute('aria-label', navigator.onLine ? 'Połączony' : 'Rozłączony');
+      }
+      if (!navigator.onLine) {
+        showToast('Pracujesz w trybie offline. Zmiany zsynchronizują się po przywróceniu połączenia.', 'warning');
+      } else {
+        showToast('Połączono z siecią', 'success');
+      }
+    }
+    
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    
+    // Toast notification system
+    function showToast(message, type = 'info') {
+      const container = getOrCreateToastContainer();
+      const toast = document.createElement('div');
+      toast.className = 'toast toast-' + type;
+      toast.setAttribute('role', 'alert');
+      toast.setAttribute('aria-live', 'polite');
+      toast.innerHTML = `
+        <span class="toast-message">${message}</span>
+        <button class="toast-close" aria-label="Zamknij">×</button>
+      `;
+      toast.querySelector('.toast-close').addEventListener('click', () => toast.remove());
+      container.appendChild(toast);
+      setTimeout(() => toast.classList.add('show'), 10);
+      setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 300);
+      }, 5000);
+    }
+    
+    function getOrCreateToastContainer() {
+      let container = document.getElementById('toast-container');
+      if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.setAttribute('aria-live', 'polite');
+        container.setAttribute('aria-atomic', 'true');
+        document.body.appendChild(container);
+      }
+      return container;
+    }
+    
+    function showUpdateAvailable() {
+      const container = getOrCreateToastContainer();
+      const toast = document.createElement('div');
+      toast.className = 'toast toast-update';
+      toast.setAttribute('role', 'alert');
+      toast.innerHTML = `
+        <span class="toast-message">Dostępna nowa wersja aplikacji</span>
+        <button class="toast-btn" id="sw-update-btn">Odśwież</button>
+        <button class="toast-close" aria-label="Zamknij">×</button>
+      `;
+      toast.querySelector('#sw-update-btn').addEventListener('click', () => {
+        navigator.serviceWorker.controller.postMessage({ type: 'SKIP_WAITING' });
+        window.location.reload();
+      });
+      toast.querySelector('.toast-close').addEventListener('click', () => toast.remove());
+      container.appendChild(toast);
+      setTimeout(() => toast.classList.add('show'), 10);
+    }
+    
+    // Initial online status check
+    document.addEventListener('DOMContentLoaded', updateOnlineStatus);
+  </script>
 </head>
 <body>
   <div class="fx" aria-hidden="true"><div class="grid"></div><div class="glow"></div></div>
   <div id="app" aria-live="polite"><div class="boot">Ładowanie panelu…</div></div>
-  <dialog id="modal" aria-labelledby="modal-title">
+    20|  <dialog id="modal" aria-labelledby="modal-title">
     <form method="dialog" id="modal-form">
       <h3 id="modal-title"></h3>
       <div id="modal-body"></div>
@@ -27,7 +145,7 @@
         <button type="submit" class="btn primary" id="modal-ok">Potwierdź</button>
       </div>
     </form>
-  </dialog>
+    30|  </dialog>
   <noscript>Panel wymaga włączonej obsługi JavaScript.</noscript>
 </body>
 </html>

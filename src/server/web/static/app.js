@@ -240,10 +240,335 @@
       const e = (data && data.error) || {};
       throw new ApiError(res.status, e.code || "error", e.message || ("Błąd " + res.status));
     }
-    return data;
+  return data;
+}
+
+// ---------- Offline Support & IndexedDB ----------
+const DB_NAME = 'arnet-offline';
+const DB_VERSION = 1;
+const QUEUE_STORE = 'request-queue';
+const RESPONSE_STORE = 'cached-responses';
+let dbPromise = null;
+
+function openOfflineDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result;
+      if (!db.objectStoreNames.contains(QUEUE_STORE)) {
+        const queueStore = db.createObjectStore(QUEUE_STORE, { keyPath: 'id', autoIncrement: true });
+        queueStore.createIndex('timestamp', 'timestamp', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(RESPONSE_STORE)) {
+        const responseStore = db.createObjectStore(RESPONSE_STORE, { keyPath: 'url' });
+        responseStore.createIndex('timestamp', 'timestamp', { unique: false });
+      }
+    };
+  });
+  return dbPromise;
+}
+
+// Queue a failed mutation request for background sync
+async function queueRequestForSync(method, path, body, headers = {}) {
+  const db = await openOfflineDB();
+  const requestData = {
+    method,
+    url: '/api/v1' + path,
+    body: body ? JSON.stringify(body) : null,
+    headers,
+    timestamp: Date.now()
+  };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, 'readwrite');
+    tx.objectStore(QUEUE_STORE).add(requestData);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Get all queued requests
+async function getQueuedRequests() {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, 'readonly');
+    const request = tx.objectStore(QUEUE_STORE).getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// Remove a queued request
+async function removeQueuedRequest(id) {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, 'readwrite');
+    tx.objectStore(QUEUE_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Store API response for offline viewing
+async function cacheResponse(url, data) {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RESPONSE_STORE, 'readwrite');
+    tx.objectStore(RESPONSE_STORE).put({
+      url,
+      data,
+      timestamp: Date.now()
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Get cached response from IndexedDB
+async function getCachedResponse(url) {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RESPONSE_STORE, 'readonly');
+    const request = tx.objectStore(RESPONSE_STORE).get(url);
+    request.onsuccess = () => resolve(request.result?.data || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// Enhanced API function with offline queue support
+async function apiWithOffline(method, path, body) {
+  const isMutation = ['POST', 'PUT', 'DELETE', 'PATCH'].includes(method);
+  const isGet = method === 'GET';
+  
+  const opts = { 
+    method, 
+    credentials: "same-origin", 
+    headers: { "Accept": "application/json" } 
+  };
+  
+  if (body !== undefined) { 
+    opts.headers["Content-Type"] = "application/json"; 
+    opts.body = JSON.stringify(body); 
+  }
+  if (method !== "GET" && state.csrf) opts.headers["X-CSRF-Token"] = state.csrf;
+  if (state.contextTenant && !(state.me && (state.me.role === "client" || state.me.tenant_id))) {
+    opts.headers["X-ArNet-Tenant"] = state.contextTenant;
   }
 
-  // ---------- modal (TOTP re-auth etc.) ----------
+  try {
+    const res = await fetch("/api/v1" + path, opts);
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* empty */ }
+    
+    if (!res.ok) {
+      const e = (data && data.error) || {};
+      if (res.status === 401 && path !== "/auth/login" && !path.startsWith("/auth/mfa")) { 
+        state.me = null; 
+        showLogin(e.message); 
+      }
+      throw new ApiError(res.status, e.code || "error", e.message || ("Błąd " + res.status));
+    }
+    
+    // Cache successful GET responses for offline
+    if (isGet && data) {
+      await cacheResponse('/api/v1' + path, data);
+    }
+    
+    // Check if response indicates it was served from cache (stale)
+    if (res.headers.get('X-Served-By-SW') === 'stale') {
+      showToast('t:offline.stale_data', 'warning');
+    }
+    
+    return data;
+  } catch (error) {
+    // If offline and it's a GET request, try cached response
+    if (isGet && !navigator.onLine) {
+      const cached = await getCachedResponse('/api/v1' + path);
+      if (cached) {
+        showToast('t:offline.using_cached', 'info');
+        return cached;
+      }
+    }
+    
+    // If offline and it's a mutation, queue for background sync
+    if (isMutation && !navigator.onLine) {
+      await queueRequestForSync(method, path, body, {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': state.csrf || '',
+        'X-ArNet-Tenant': state.contextTenant || ''
+      });
+      showToast('t:offline.queued_sync', 'warning');
+      return { queued: true, message: 'Zapytanie dodano do kolejki synchronizacji' };
+    }
+    
+    throw error;
+  }
+}
+
+// Process sync queue when online
+async function processSyncQueue() {
+  const queue = await getQueuedRequests();
+  if (queue.length === 0) return;
+  
+  for (const queued of queue) {
+    try {
+      const headers = { ...queued.headers };
+      delete headers['content-length']; // Let fetch set it
+      
+      const options = {
+        method: queued.method,
+        headers,
+        credentials: 'same-origin'
+      };
+      if (queued.body) {
+        options.body = queued.body;
+      }
+      
+      const response = await fetch(queued.url, options);
+      
+      if (response.ok) {
+        await removeQueuedRequest(queued.id);
+        showToast('t:offline.sync_success', 'success');
+      }
+    } catch (error) {
+      console.log('[Offline] Sync failed for:', queued.url, error);
+      // Keep in queue for next attempt
+    }
+  }
+  
+  // Update sync indicator
+  updateSyncIndicator();
+}
+
+// Online/offline event handlers
+function setupOfflineHandlers() {
+  window.addEventListener('online', () => {
+    updateOnlineIndicator(true);
+    showToast('t:offline.online', 'success');
+    processSyncQueue();
+  });
+  
+  window.addEventListener('offline', () => {
+    updateOnlineIndicator(false);
+    showToast('t:offline.offline', 'warning');
+  });
+  
+  // Initial state
+  updateOnlineIndicator(navigator.onLine);
+}
+
+// Update online/offline indicator in header
+function updateOnlineIndicator(isOnline) {
+  const indicator = document.getElementById('online-indicator');
+  if (indicator) {
+    indicator.textContent = isOnline ? 'Online' : 'Offline';
+    indicator.className = 'online-indicator ' + (isOnline ? 'online' : 'offline');
+    indicator.setAttribute('aria-label', isOnline ? 'Połączony' : 'Rozłączony');
+    indicator.title = isOnline ? 'Połączony z siecią' : 'Praca w trybie offline';
+  }
+}
+
+// Update sync queue indicator
+async function updateSyncIndicator() {
+  const indicator = document.getElementById('sync-indicator');
+  if (!indicator) return;
+  
+  const queue = await getQueuedRequests();
+  if (queue.length > 0) {
+    indicator.textContent = queue.length;
+    indicator.className = 'sync-indicator pending';
+    indicator.setAttribute('aria-label', `${queue.length} zapytań w kolejce synchronizacji`);
+    indicator.title = `${queue.length} zapytań oczekuje na synchronizację`;
+  } else {
+    indicator.textContent = '';
+    indicator.className = 'sync-indicator';
+    indicator.setAttribute('aria-label', 'Brak zapytań w kolejce');
+    indicator.title = 'Wszystkie zmiany zsynchronizowane';
+  }
+}
+
+// Create status indicators for header
+function createStatusIndicators() {
+  const container = document.createElement('div');
+  container.className = 'status-indicators';
+  container.setAttribute('role', 'status');
+  container.setAttribute('aria-live', 'polite');
+  
+  const onlineIndicator = document.createElement('span');
+  onlineIndicator.id = 'online-indicator';
+  onlineIndicator.className = 'online-indicator';
+  onlineIndicator.setAttribute('role', 'status');
+  onlineIndicator.setAttribute('aria-live', 'polite');
+  
+  const syncIndicator = document.createElement('span');
+  syncIndicator.id = 'sync-indicator';
+  syncIndicator.className = 'sync-indicator';
+  syncIndicator.setAttribute('role', 'status');
+  syncIndicator.setAttribute('aria-live', 'polite');
+  
+  container.appendChild(onlineIndicator);
+  container.appendChild(syncIndicator);
+  
+  return container;
+}
+
+// Toast notification system
+function showToast(messageKey, type = 'info') {
+  // Translate message if it's a translation key
+  const message = messageKey.startsWith('t:') ? t(messageKey.slice(2)) : messageKey;
+  
+  const container = getOrCreateToastContainer();
+  const toast = document.createElement('div');
+  toast.className = 'toast toast-' + type;
+  toast.setAttribute('role', 'alert');
+  toast.setAttribute('aria-live', 'polite');
+  toast.innerHTML = `
+    <span class="toast-message">${message}</span>
+    <button class="toast-close" aria-label="Zamknij">×</button>
+  `;
+  toast.querySelector('.toast-close').addEventListener('click', () => toast.remove());
+  container.appendChild(toast);
+  setTimeout(() => toast.classList.add('show'), 10);
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 5000);
+}
+
+function getOrCreateToastContainer() {
+  let container = document.getElementById('toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'toast-container';
+    container.setAttribute('role', 'region');
+    container.setAttribute('aria-label', 'Powiadomienia');
+    container.setAttribute('aria-live', 'polite');
+    document.body.appendChild(container);
+  }
+  return container;
+}
+
+// Listen for messages from Service Worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', event => {
+    if (event.data?.type === 'SYNC_SUCCESS') {
+      showToast('t:offline.sync_item_success', 'success');
+      updateSyncIndicator();
+    }
+  });
+}
+
+// Initialize offline support when app loads
+document.addEventListener('DOMContentLoaded', () => {
+  setupOfflineHandlers();
+  // Add status indicators to header when shell is mounted
+  // This will be called from the console layout
+});
+
+// ---------- modal (TOTP re-auth etc.) ----------
   const modal = document.getElementById("modal");
   function ask(title, fields, okLabel) {
     return new Promise((resolve) => {
@@ -1410,6 +1735,13 @@
 
   function shell(content) {
     document.body.classList.add("console-mode");
+    // Initialize offline support on first shell mount
+    if (!window.__offlineInitialized) {
+      window.__offlineInitialized = true;
+      setupOfflineHandlers();
+      // Update sync indicator periodically
+      setInterval(updateSyncIndicator, 30000);
+    }
     const me = state.me;
     const routeFull = (state.route || "przeglad").split("?")[0];
     const nav = buildNav(routeFull);
@@ -1456,7 +1788,12 @@
         h("div", { class: "topbar-meta" },
           state.demo ? h("span", { class: "badge demo", title: "ARNET_DEMO_DATA=true" }, "TRYB DEMO") : null,
           ctxBadge, saasHint, mspSwitch)),
-      h("div", { class: "who" }, roleBadge, h("span", { class: "who-name" }, me.display_name || me.email), logout));
+      h("div", { class: "who" },
+        roleBadge,
+        h("span", { class: "who-name" }, me.display_name || me.email),
+        // PWA status indicators
+        createStatusIndicators(),
+        logout));
     const tenantStrip = (!isClient() && !me.tenant_id && !state.contextTenant)
       ? h("div", { class: "tenant-strip" },
           h("span", {}, "t:common.saas_select_tenant"))

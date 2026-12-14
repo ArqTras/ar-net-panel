@@ -854,5 +854,12 @@
   "wu.scan_desc": "Search for missing updates (WUA).",
   "wu.scan_queued": "Scan queued",
   "wu.scan_title": "WU Scan — ",
-  "wu.schedule_title": "Schedule installation — "
+  "wu.schedule_title": "Schedule installation — ",
+  "offline.online": "Connected to network",
+  "offline.offline": "Working offline. Changes will sync when connection is restored.",
+  "offline.stale_data": "Data may be stale (offline mode)",
+  "offline.using_cached": "Using cached data",
+  "offline.queued_sync": "Request queued for sync",
+  "offline.sync_success": "Sync completed successfully",
+  "offline.sync_item_success": "Item synced"
 }

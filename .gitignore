@@ -22,3 +22,4 @@ tmp-*.sh
 src/server/docs/swagger.json
 src/server/docs/swagger.yaml
 src/server/docs/docs.go
+src/server/vendor/
