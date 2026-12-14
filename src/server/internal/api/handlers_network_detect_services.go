@@ -220,24 +220,14 @@ func detectProbeOne(ctx context.Context, t map[string]any) map[string]any {
 	case "smb":
 		ok, lat, msg := detectTCPProbe(ctx, host, 445)
 		row["ok"], row["latency_ms"], row["message"], row["port"] = ok, lat, msg, 445
-	default: // icmp substitute — few common ports, short dials
-		ports := []int{443, 80, 445, 22}
-		var lastMsg string
-		var lastLat float64
-		for _, port := range ports {
-			ok, lat, msg := detectTCPProbe(ctx, host, port)
-			lastMsg, lastLat = msg, lat
-			if ok {
-				row["ok"] = true
-				row["latency_ms"] = lat
-				row["message"] = fmt.Sprintf("tcp/%d open (icmp substitute)", port)
-				row["port"] = port
-				return row
-			}
+	default: // icmp / TCP liveness (refused = host up)
+		ok, lat, msg, port := probeHostAlive(ctx, host)
+		row["ok"] = ok
+		row["latency_ms"] = lat
+		row["message"] = msg
+		if port > 0 {
+			row["port"] = port
 		}
-		row["ok"] = false
-		row["latency_ms"] = lastLat
-		row["message"] = "no common TCP ports open: " + lastMsg
 	}
 	return row
 }

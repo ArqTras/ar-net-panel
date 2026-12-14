@@ -95,7 +95,7 @@ type SystemInfoResponse struct {
 	SchemaVersion    int    `json:"schema_version" example:"106"`
 	Demo             bool   `json:"demo" example:"false"`
 	PublicURL        string `json:"public_url" example:"https://panel.example.com"`
-	SessionIdleMin   int    `json:"session_idle_min" example:"15"`
+	SessionIdleMin   int    `json:"session_idle_min" example:"30"`
 	SessionMaxH      int    `json:"session_max_h" example:"8"`
 	LockoutAfter     int    `json:"lockout_after" example:"5"`
 	LockoutMin       int    `json:"lockout_min" example:"15"`

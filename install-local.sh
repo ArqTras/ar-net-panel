@@ -369,18 +369,22 @@ for i in $(seq 1 60); do
 done
 dc exec -T server /arnet-server version
 
-# ---------- 7. pierwszy administrator (domyślny admin/admin) ----------
-# admin create / reset-password always generate a random one-time password
-# (policy minimum is 12 characters, so the literal "admin" cannot be stored).
-step "Tworzę użytkownika administratora (${ADMIN_EMAIL})"
-CREATED_PW="$(dc exec -T server /arnet-server admin create --email "$ADMIN_EMAIL" --role admin --quiet 2>/dev/null | tr -d '\r\n' || true)"
-if [[ -z "$CREATED_PW" ]]; then
-  CREATED_PW="$(dc exec -T server /arnet-server admin reset-password --email "$ADMIN_EMAIL" --force --quiet 2>/dev/null | tr -d '\r\n' || true)"
-fi
-if [[ -n "$CREATED_PW" ]]; then
-  ADMIN_PASSWORD="$CREATED_PW"
+# ---------- 7. pierwszy administrator (tylko gdy konto jeszcze nie istnieje) ----------
+# Never reset an existing password on reinstall — that wiped production logins.
+# admin create prints a one-time password (policy min 12 chars; literal "admin" is rejected).
+step "Konto administratora (${ADMIN_EMAIL})"
+ADMIN_EXISTS="$(dc exec -T server /arnet-server admin list 2>/dev/null | awk -v e="$ADMIN_EMAIL" 'BEGIN{IGNORECASE=1} $2==e {print "yes"; exit}' || true)"
+if [[ "$ADMIN_EXISTS" == "yes" ]]; then
+  info "Administrator ${ADMIN_EMAIL} już istnieje — hasło i MFA bez zmian."
+  ADMIN_PASSWORD="(bez zmian — konto już było w bazie)"
 else
-  warn "Nie udało się odczytać hasła jednorazowego. Zresetuj: arnetctl admin reset-password --email ${ADMIN_EMAIL} --force"
+  CREATED_PW="$(dc exec -T server /arnet-server admin create --email "$ADMIN_EMAIL" --role admin --quiet 2>/dev/null | tr -d '\r\n' || true)"
+  if [[ -n "$CREATED_PW" ]]; then
+    ADMIN_PASSWORD="$CREATED_PW"
+  else
+    warn "Nie utworzono admina. Ręcznie: arnetctl admin create --email ${ADMIN_EMAIL}"
+    ADMIN_PASSWORD="(utwórz ręcznie)"
+  fi
 fi
 
 # ---------- 8. certyfikat CA (tryb internal) ----------

@@ -17,6 +17,7 @@ import (
 
 	"github.com/ar-net/ar-net-panel/server/internal/agentapi"
 	"github.com/ar-net/ar-net-panel/server/internal/audit"
+	"github.com/ar-net/ar-net-panel/server/internal/netdev"
 	"github.com/ar-net/ar-net-panel/server/internal/store"
 )
 
@@ -798,24 +799,28 @@ func probeOneTarget(ctx context.Context, t map[string]any) map[string]any {
 		row["latency_ms"] = lat
 		row["message"] = msg
 		row["port"] = port
-	default: // icmp → TCP liveness on common ports (no raw ICMP in container)
-		ports := []int{445, 443, 80, 22, 3389}
-		var lastMsg string
-		var lastLat float64
-		for _, port := range ports {
-			ok, lat, msg := tcpProbe(ctx, host, port)
-			lastMsg, lastLat = msg, lat
-			if ok {
-				row["ok"] = true
-				row["latency_ms"] = lat
-				row["message"] = fmt.Sprintf("tcp/%d open (icmp substitute)", port)
-				row["port"] = port
-				return row
+	default: // icmp → real echo when possible, else TCP (open OR refused = host up)
+		ok, lat, msg, port := probeHostAlive(ctx, host)
+		row["ok"] = ok
+		row["latency_ms"] = lat
+		row["message"] = msg
+		if port > 0 {
+			row["port"] = port
+		}
+		if ok {
+			if hn := reverseHostname(ctx, host); hn != "" {
+				row["hostname"] = hn
+			}
+			openPorts := fingerprintOpenTCPPorts(ctx, host)
+			if len(openPorts) > 0 {
+				row["open_ports"] = openPorts
+			}
+			hn, _ := row["hostname"].(string)
+			dtype := netdev.InferTypeIP(host, hn, "", openPorts)
+			if dtype != "" && dtype != "unknown" {
+				row["device_type"] = dtype
 			}
 		}
-		row["ok"] = false
-		row["latency_ms"] = lastLat
-		row["message"] = "no common TCP ports open: " + lastMsg
 	}
 	return row
 }

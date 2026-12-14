@@ -106,6 +106,43 @@ func UpdateTenantTx(ctx context.Context, tx pgx.Tx, id, name string) error {
 	return nil
 }
 
+// TenantSlugTx returns the slug for a tenant id (empty + ErrNotFound if missing).
+func TenantSlugTx(ctx context.Context, tx pgx.Tx, id string) (string, error) {
+	var slug string
+	err := tx.QueryRow(ctx, `SELECT slug FROM tenants WHERE id=$1::uuid`, id).Scan(&slug)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	return slug, nil
+}
+
+// DeleteTenantTx hard-deletes a client; FK CASCADE removes branches and related tenant rows.
+// Callers must refuse slug=default (system tenant).
+func DeleteTenantTx(ctx context.Context, tx pgx.Tx, id string) (name, slug string, err error) {
+	err = tx.QueryRow(ctx, `SELECT name, slug FROM tenants WHERE id=$1::uuid`, id).Scan(&name, &slug)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", ErrNotFound
+		}
+		return "", "", err
+	}
+	// Drop sessions for users that will cascade-delete with the tenant.
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE tenant_id=$1::uuid)`, id); err != nil {
+		return "", "", err
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM tenants WHERE id=$1::uuid`, id)
+	if err != nil {
+		return "", "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", "", ErrNotFound
+	}
+	return name, slug, nil
+}
+
 // ListBranches returns branches, optionally filtered by tenant.
 func (s *Store) ListBranches(ctx context.Context, tenantID string) ([]Branch, error) {
 	q := `SELECT b.id::text, b.tenant_id::text, t.name, b.name, b.code, b.city, b.address, b.enabled, b.created_at::text
@@ -152,6 +189,25 @@ func (s *Store) BranchBelongsToTenant(ctx context.Context, branchID, tenantID st
 	var ok bool
 	err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM branches WHERE id=$1::uuid AND tenant_id=$2::uuid)`, branchID, tenantID).Scan(&ok)
 	return ok, err
+}
+
+// DeleteBranchTx hard-deletes an oddział. Agents/users with branch_id become unscoped (SET NULL).
+func DeleteBranchTx(ctx context.Context, tx pgx.Tx, id string) (name, tenantID string, err error) {
+	err = tx.QueryRow(ctx, `SELECT name, tenant_id::text FROM branches WHERE id=$1::uuid`, id).Scan(&name, &tenantID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", ErrNotFound
+		}
+		return "", "", err
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM branches WHERE id=$1::uuid`, id)
+	if err != nil {
+		return "", "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", "", ErrNotFound
+	}
+	return name, tenantID, nil
 }
 
 // UniqueTenantSlug finds an unused slug based on base.

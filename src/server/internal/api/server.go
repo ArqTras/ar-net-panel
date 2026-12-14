@@ -39,7 +39,7 @@ var _ = swaggerHandler
 
 // Security/session constants.
 const (
-	SessionIdle        = 15 * time.Minute
+	SessionIdle        = 30 * time.Minute
 	SessionAbsolute    = 8 * time.Hour
 	PreMFASessionTTL   = 5 * time.Minute
 	MaxFailedAttempts  = 5
@@ -681,8 +681,10 @@ r.Post("/agents/{id}/rsop/collect", s.handleAgentRsopCollect)
 						r.Patch("/users/{id}", s.handleUserPatch)
 						r.Post("/clients", s.handleClientCreate)
 						r.Patch("/clients/{id}", s.handleClientPatch)
+						r.Delete("/clients/{id}", s.handleClientDelete)
 						r.Post("/branches", s.handleBranchCreate)
 						r.Patch("/branches/{id}", s.handleBranchPatch)
+						r.Delete("/branches/{id}", s.handleBranchDelete)
 						r.Post("/clients/users", s.handleClientUserCreate)
 						// Tenant agent builds
 						r.Post("/tenants/{id}/agents/build", s.handleTenantAgentBuildTrigger)

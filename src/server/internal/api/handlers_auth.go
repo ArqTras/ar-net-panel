@@ -79,7 +79,7 @@ type MeResponse struct {
 	LastLoginAt        *time.Time `json:"last_login_at,omitempty" example:"2024-01-15T10:30:00Z"`
 	CSRF               string     `json:"csrf" example:"csrftoken123"`
 	SessionExpiresAt   time.Time  `json:"session_expires_at" example:"2024-01-15T18:30:00Z"`
-	IdleTimeoutSec     int        `json:"idle_timeout_sec" example:"900"`
+	IdleTimeoutSec     int        `json:"idle_timeout_sec" example:"1800"`
 	RecoveryCodesLeft  int        `json:"recovery_codes_left" example:"8"`
 	Demo               bool       `json:"demo" example:"false"`
 	Version            string     `json:"version" example:"1.0.0"`

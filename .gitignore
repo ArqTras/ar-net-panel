@@ -18,6 +18,17 @@ server-pin.txt
 tmp-*.py
 tmp-*.sh
 
+# i18n bulk working files (keep scripts/i18n-*-apply.js etc.)
+scripts/i18n-en-cache.json
+scripts/i18n-hard-pl.json
+scripts/i18n-still-pl.json
+scripts/i18n-remaining*.json
+scripts/i18n-need*.json
+scripts/i18n-gap*.json
+scripts/i18n-chunk*.json
+scripts/i18n-template-en.json
+scripts/i18n-need-en.json
+
 # Generated Swagger/OpenAPI docs
 src/server/docs/swagger.json
 src/server/docs/swagger.yaml

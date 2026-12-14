@@ -369,6 +369,21 @@ button.linkish {
 .wizard-steps li.active { color: var(--text); border-color: var(--accent); background: rgba(59, 199, 255, .08); }
 .wizard-steps li.done { color: var(--accent); border-color: rgba(59, 199, 255, .28); }
 .top .who, .topbar .who { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.lang-switch {
+  display: inline-flex; align-items: stretch; gap: 0;
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  flex: 0 0 auto; background: rgba(0, 0, 0, .18);
+}
+.lang-switch .lang-btn {
+  appearance: none; border: 0; margin: 0; cursor: pointer;
+  padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 700;
+  letter-spacing: .04em; color: var(--muted); background: transparent;
+}
+.lang-switch .lang-btn:hover { color: var(--text); background: rgba(59, 199, 255, .08); }
+.lang-switch .lang-btn.active {
+  color: var(--text); background: rgba(59, 199, 255, .16);
+}
+.auth-card > .lang-switch { margin: 0 0 12px auto; }
 .top select.ctx-tenant, .topbar select.ctx-tenant {
   max-width: 240px; font-size: 13px; padding: 6px 10px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text);

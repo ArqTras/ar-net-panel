@@ -93,6 +93,8 @@ services:
       edge: {}
     read_only: true
     cap_drop: [ALL]
+    # NET_RAW: ICMP discovery from panel (CIDR sweep). TCP fallback still works without it.
+    cap_add: [NET_RAW]
     security_opt: ["no-new-privileges:true"]
     # Client installer personalization streams to UploadDir (not /tmp). Keep /tmp small.
     tmpfs: ["/tmp:size=64m,mode=1777"]
@@ -117,18 +119,28 @@ services:
       ARNET_DB_PASSWORD_FILE: /run/secrets/db_app_password
       ARNET_MASTER_KEY_FILE: /run/secrets/master_key
       ARNET_COMMAND_SIGN_KEY_FILE: /run/secrets/command_sign_key
+      # Same production fail-closed keys as server (Load() validates them even for worker).
+      ARNET_BOOTSTRAP_PANEL_CIDRS: ${ARNET_ALLOWLIST_CIDRS:?ustaw ARNET_ALLOWLIST_CIDRS w .env}
+      ARNET_BOOTSTRAP_AGENT_CIDRS: ${ARNET_AGENT_ALLOWLIST_CIDRS:-}
+      ARNET_TRUSTED_PROXIES: "127.0.0.1/32,::1/128,172.28.57.0/24,172.30.57.0/24,172.19.0.0/24"
+      ARNET_HEALTH_ALLOWED: "127.0.0.1/32"
+      ARNET_PUBLIC_URL: "https://${ARNET_DOMAIN:-localhost}"
+      ARNET_DEMO_DATA: ${ARNET_DEMO_DATA:-false}
+      ARNET_AGENT_CA_CERT_FILE: /run/secrets/agent_ca_cert
+      ARNET_AGENT_CA_KEY_FILE: /run/secrets/agent_ca_key
       ARNET_AUTO_MIGRATE: "false"
       TZ: Europe/Warsaw
-    secrets: [db_app_password, master_key, command_sign_key]
+    secrets: [db_app_password, master_key, command_sign_key, agent_ca_cert, agent_ca_key]
     networks:
       backend: {}
       edge: {}
     read_only: true
     cap_drop: [ALL]
+    cap_add: [NET_RAW]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:size=64m,mode=1777"]
     pids_limit: 128
-    mem_limit: 256m
+    mem_limit: 512m
     logging: *logging
 
   caddy:

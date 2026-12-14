@@ -351,6 +351,94 @@ func (s *Server) handleBranchPatch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// handleClientDelete godoc
+// @Summary Delete a client/tenant
+// @Description Hard-delete a tenant (CASCADE branches and related data). Refuses slug=default. Requires admin + TOTP.
+// @Tags Clients
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Client ID (UUID)" format(uuid)
+// @Param request body map[string]string true "totp_code"
+// @Success 200 {object} map[string]bool
+// @Failure 404 {object} map[string]string
+// @Failure 409 {object} map[string]string
+// @Router /clients/{id} [delete]
+func (s *Server) handleClientDelete(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !reUUID.MatchString(id) {
+		writeErr(w, 404, "not_found", "Nie znaleziono klienta.")
+		return
+	}
+	var req struct {
+		TOTPCode string `json:"totp_code"`
+	}
+	_ = s.decode(w, r, &req)
+	if !s.reauth(w, r, req.TOTPCode) {
+		return
+	}
+	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {
+		slug, err := store.TenantSlugTx(r.Context(), tx, id)
+		if err != nil {
+			return audit.Entry{}, err
+		}
+		if slug == "default" {
+			return audit.Entry{}, userErr{409, "protected", "Nie można usunąć klienta systemowego (slug=default)."}
+		}
+		name, slug, err := store.DeleteTenantTx(r.Context(), tx, id)
+		if err != nil {
+			return audit.Entry{}, err
+		}
+		return audit.Entry{Action: "tenant.delete", ObjectType: "tenant", ObjectID: id,
+			Details: map[string]any{"name": name, "slug": slug}}, nil
+	})
+	if err != nil {
+		s.txErr(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// handleBranchDelete godoc
+// @Summary Delete a branch/office
+// @Description Hard-delete a branch. Agents/users keep tenant scope (branch_id SET NULL). Requires admin + TOTP.
+// @Tags Clients
+// @Security CookieAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Branch ID (UUID)" format(uuid)
+// @Param request body map[string]string true "totp_code"
+// @Success 200 {object} map[string]bool
+// @Failure 404 {object} map[string]string
+// @Router /branches/{id} [delete]
+func (s *Server) handleBranchDelete(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !reUUID.MatchString(id) {
+		writeErr(w, 404, "not_found", "Nie znaleziono oddziału.")
+		return
+	}
+	var req struct {
+		TOTPCode string `json:"totp_code"`
+	}
+	_ = s.decode(w, r, &req)
+	if !s.reauth(w, r, req.TOTPCode) {
+		return
+	}
+	err := s.txAudit(r, func(tx pgx.Tx) (audit.Entry, error) {
+		name, tenantID, err := store.DeleteBranchTx(r.Context(), tx, id)
+		if err != nil {
+			return audit.Entry{}, err
+		}
+		return audit.Entry{Action: "branch.delete", ObjectType: "branch", ObjectID: id,
+			Details: map[string]any{"name": name, "tenant_id": tenantID}}, nil
+	})
+	if err != nil {
+		s.txErr(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
 func (s *Server) handleClientUserCreate(w http.ResponseWriter, r *http.Request) {
 	// Convenience wrapper: always creates role=client under a tenant.
 	c := current(r)

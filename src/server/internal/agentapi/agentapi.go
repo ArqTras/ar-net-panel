@@ -54,6 +54,7 @@ import (
 	"github.com/ar-net/ar-net-panel/server/internal/auth"
 	"github.com/ar-net/ar-net-panel/server/internal/cmdsign"
 	"github.com/ar-net/ar-net-panel/server/internal/ipallow"
+	"github.com/ar-net/ar-net-panel/server/internal/netdev"
 	"github.com/ar-net/ar-net-panel/server/internal/pki"
 	"github.com/ar-net/ar-net-panel/server/internal/remotedesk"
 	"github.com/ar-net/ar-net-panel/server/internal/store"
@@ -1306,6 +1307,73 @@ func markNakivoSyncFailed(ctx context.Context, tx pgx.Tx, payload json.RawMessag
 	return err
 }
 
+// mergeOpenPorts collects TCP port numbers from a probe result row.
+func mergeOpenPorts(dst []int, m map[string]any) []int {
+	seen := map[int]bool{}
+	for _, p := range dst {
+		seen[p] = true
+	}
+	add := func(p int) {
+		if p > 0 && !seen[p] {
+			seen[p] = true
+			dst = append(dst, p)
+		}
+	}
+	switch v := m["open_ports"].(type) {
+	case []any:
+		for _, item := range v {
+			switch n := item.(type) {
+			case float64:
+				add(int(n))
+			case int:
+				add(n)
+			}
+		}
+	case []int:
+		for _, n := range v {
+			add(n)
+		}
+	}
+	switch p := m["port"].(type) {
+	case float64:
+		if ok, _ := m["ok"].(bool); ok {
+			add(int(p))
+		}
+	case int:
+		if ok, _ := m["ok"].(bool); ok {
+			add(p)
+		}
+	}
+	return dst
+}
+
+// anySlice normalizes probe/result payloads. Panel jobs pass []map[string]any;
+// agent JSON decode yields []any — a plain .([]any) assertion silently dropped panel results.
+func anySlice(v any) []any {
+	switch x := v.(type) {
+	case nil:
+		return nil
+	case []any:
+		return x
+	case []map[string]any:
+		out := make([]any, len(x))
+		for i := range x {
+			out[i] = x[i]
+		}
+		return out
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil
+		}
+		var out []any
+		if err := json.Unmarshal(b, &out); err != nil {
+			return nil
+		}
+		return out
+	}
+}
+
 func stringifyAny(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -1352,13 +1420,15 @@ func applyNetworkProbeResult(ctx context.Context, tx pgx.Tx, agentID string, pay
 	if siteID == "" {
 		return nil
 	}
-	raw, _ := details["results"].([]any)
+	raw := anySlice(details["results"])
 	// Collapse multiple checks per host — any success means the host is up.
 	type hostAgg struct {
-		ok       bool
-		best     map[string]any
-		hostname string
-		sysdescr string
+		ok        bool
+		best      map[string]any
+		hostname  string
+		sysdescr  string
+		dtype     string
+		openPorts []int
 	}
 	byHost := map[string]*hostAgg{}
 	for _, item := range raw {
@@ -1391,6 +1461,10 @@ func applyNetworkProbeResult(ctx context.Context, tx pgx.Tx, agentID string, pay
 		if sys, _ := m["sysdescr"].(string); strings.TrimSpace(sys) != "" {
 			agg.sysdescr = strings.TrimSpace(sys)
 		}
+		if dt, _ := m["device_type"].(string); strings.TrimSpace(dt) != "" {
+			agg.dtype = strings.ToLower(strings.TrimSpace(dt))
+		}
+		agg.openPorts = mergeOpenPorts(agg.openPorts, m)
 	}
 	for host, agg := range byHost {
 		m := agg.best
@@ -1413,11 +1487,15 @@ func applyNetworkProbeResult(ctx context.Context, tx pgx.Tx, agentID string, pay
 				}
 			}
 		}
+		dtype := agg.dtype
+		if dtype == "" || dtype == "unknown" {
+			dtype = netdev.InferTypeIP(host, resolvedHost, sys, agg.openPorts)
+		}
 		var deviceID string
 		if okProbe {
 			if err := tx.QueryRow(ctx, `
-				INSERT INTO network_devices (site_id, ip, hostname, status, last_seen_at, snmp_sysdescr)
-				VALUES ($1::uuid, $2::inet, $3, 'up', now(), $4)
+				INSERT INTO network_devices (site_id, ip, hostname, device_type, status, last_seen_at, snmp_sysdescr)
+				VALUES ($1::uuid, $2::inet, $3, $4, 'up', now(), $5)
 				ON CONFLICT (site_id, ip) DO UPDATE SET
 					status='up',
 					last_seen_at=now(),
@@ -1426,8 +1504,16 @@ func applyNetworkProbeResult(ctx context.Context, tx pgx.Tx, agentID string, pay
 						WHEN EXCLUDED.hostname = host(EXCLUDED.ip)::text THEN network_devices.hostname
 						ELSE EXCLUDED.hostname
 					END,
+					device_type=CASE
+						WHEN network_devices.device_type IN ('','unknown','host')
+							AND EXCLUDED.device_type <> '' AND EXCLUDED.device_type <> 'unknown'
+						THEN EXCLUDED.device_type
+						WHEN network_devices.device_type IN ('','unknown')
+						THEN COALESCE(NULLIF(EXCLUDED.device_type,''),'host')
+						ELSE network_devices.device_type
+					END,
 					snmp_sysdescr=CASE WHEN EXCLUDED.snmp_sysdescr='' THEN network_devices.snmp_sysdescr ELSE EXCLUDED.snmp_sysdescr END
-				RETURNING id::text`, siteID, host, resolvedHost, sys).Scan(&deviceID); err != nil {
+				RETURNING id::text`, siteID, host, resolvedHost, dtype, sys).Scan(&deviceID); err != nil {
 				return err
 			}
 			_, _ = tx.Exec(ctx, `UPDATE network_alerts SET status='closed', closed_at=now()
