@@ -155,7 +155,7 @@ info "Tryb TLS:         internal (własne CA Caddy)"
 info "Allowlist panel:  $ALLOW"
 info "Allowlist agent:  $AGENT_ALLOW"
 info "Admin email:      $ADMIN_EMAIL"
-info "Admin hasło:      $ADMIN_PASSWORD"
+info "Hasło:            jednorazowe, wypisane na końcu instalacji"
 info "Budowanie:        $BUILD_MODE"
 
 ALLOW="$(normalize_list "$ALLOW")"
@@ -207,7 +207,9 @@ rm -rf "$ARNET_HOME/tools"; cp -r tools "$ARNET_HOME/tools"; chmod 0755 "$ARNET_
 cp -rf deploy/. "$ARNET_HOME/deploy/"
 # bin/arnet-server nie istnieje w repo (jest budowany w Dockerze) — pomijamy kopiowanie
 rm -rf "$ARNET_HOME/src/server"; cp -r src/server "$ARNET_HOME/src/server"
-chmod 755 "$ARNET_HOME/deploy/db-init/"*.sh 2>/dev/null || true
+# Official postgres image re-execs as uid 999 before reading init scripts.
+# umask 027 leaves this directory 0750 root:root, so that ls exits 2 and the container restart-loops.
+chmod 0755 "$ARNET_HOME/deploy/db-init" "$ARNET_HOME/deploy/db-init/"*.sh 2>/dev/null || true
 install -m 0750 deploy/scripts/arnetctl /usr/local/sbin/arnetctl
 chmod +x /usr/local/sbin/arnetctl
 for f in docs/*.md README.md INSTALL.md SECURITY.md; do [[ -f "$f" ]] && install -D -m 0640 "$f" "$ARNET_HOME/docs/$(basename "$f")"; done
@@ -329,7 +331,11 @@ step "Uruchamiam bazę danych"
 dc up -d db
 for i in $(seq 1 60); do
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q db)" 2>/dev/null)" == "healthy" ]] && break
-  sleep 2; [[ $i -eq 60 ]] && die "PostgreSQL nie wystartował (docker compose logs db)."
+  sleep 2
+  if [[ $i -eq 60 ]]; then
+    dc logs --tail 80 db >&2 || true
+    die "PostgreSQL nie wystartował."
+  fi
 done
 
 step "Uruchamiam serwer (migracje) i Caddy"
@@ -342,18 +348,17 @@ done
 dc exec -T server /arnet-server version
 
 # ---------- 7. pierwszy administrator (domyślny admin/admin) ----------
-step "Tworzę użytkownika administratora (admin@local / admin)"
-# admin create generuje losowe hasło — pobieramy je, potem resetujemy na 'admin'
-ADMIN_PW="$(dc exec -T server /arnet-server admin create --email "$ADMIN_EMAIL" --role admin --quiet 2>/dev/null | tr -d '\r\n')"
-if [[ -z "$ADMIN_PW" ]]; then
-  # Jeśli użytkownik już istnieje, zresetuj hasło
-  warn "Użytkownik może już istnieć — resetuję hasło na 'admin'"
-  dc exec -T server /arnet-server admin reset-password --email "$ADMIN_EMAIL" --force --quiet 2>/dev/null || true
-  ADMIN_PW="$ADMIN_PASSWORD"
+# admin create / reset-password always generate a random one-time password
+# (policy minimum is 12 characters, so the literal "admin" cannot be stored).
+step "Tworzę użytkownika administratora (${ADMIN_EMAIL})"
+CREATED_PW="$(dc exec -T server /arnet-server admin create --email "$ADMIN_EMAIL" --role admin --quiet 2>/dev/null | tr -d '\r\n' || true)"
+if [[ -z "$CREATED_PW" ]]; then
+  CREATED_PW="$(dc exec -T server /arnet-server admin reset-password --email "$ADMIN_EMAIL" --force --quiet 2>/dev/null | tr -d '\r\n' || true)"
+fi
+if [[ -n "$CREATED_PW" ]]; then
+  ADMIN_PASSWORD="$CREATED_PW"
 else
-  # Ustaw hasło na 'admin' (domyślne dla instalacji lokalnej)
-  dc exec -T server /arnet-server admin reset-password --email "$ADMIN_EMAIL" --force --quiet 2>/dev/null || true
-  ADMIN_PW="$ADMIN_PASSWORD"
+  warn "Nie udało się odczytać hasła jednorazowego. Zresetuj: arnetctl admin reset-password --email ${ADMIN_EMAIL} --force"
 fi
 
 # ---------- 8. certyfikat CA (tryb internal) ----------
@@ -402,10 +407,10 @@ trigger_default_tenant_agent_builds() {
   dc exec -T db psql -U arnet_owner -d arnet -c "
     INSERT INTO tenant_agent_builds (tenant_id, platform, status, build_config, triggered_by, retry_count)
     VALUES 
-      ('$default_tenant_id', 'windows-zip', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0),
-      ('$default_tenant_id', 'windows-msi', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0),
-      ('$default_tenant_id', 'android-apk', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0),
-      ('$default_tenant_id', 'android-aab', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0)
+      ('$default_tenant_id', 'windows-zip', 'pending', '{}', NULL, 0),
+      ('$default_tenant_id', 'windows-msi', 'pending', '{}', NULL, 0),
+      ('$default_tenant_id', 'android-apk', 'pending', '{}', NULL, 0),
+      ('$default_tenant_id', 'android-aab', 'pending', '{}', NULL, 0)
     ON CONFLICT (tenant_id, platform) DO UPDATE SET
       status = 'pending',
       retry_count = 0,

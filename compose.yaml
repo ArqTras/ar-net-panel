@@ -42,6 +42,9 @@ services:
       ARNET_LISTEN: "0.0.0.0:8080"
       ARNET_AGENT_LISTEN: "0.0.0.0:8081"
       ARNET_DB_DSN: "postgres://arnet_app@db:5432/arnet?sslmode=disable"
+      # Bundled Postgres has no TLS. The DSN stays on the internal network;
+      # production builds refuse sslmode=disable unless this override is explicit.
+      ARNET_DB_SSLMODE: disable
       ARNET_DB_PASSWORD_FILE: /run/secrets/db_app_password
       ARNET_MIGRATE_DSN: "postgres://arnet_owner@db:5432/arnet?sslmode=disable"
       ARNET_MIGRATE_PASSWORD_FILE: /run/secrets/db_owner_password
@@ -110,6 +113,7 @@ services:
     environment:
       ARNET_LISTEN: "127.0.0.1:8082"
       ARNET_DB_DSN: "postgres://arnet_app@db:5432/arnet?sslmode=disable"
+      ARNET_DB_SSLMODE: disable
       ARNET_DB_PASSWORD_FILE: /run/secrets/db_app_password
       ARNET_MASTER_KEY_FILE: /run/secrets/master_key
       ARNET_COMMAND_SIGN_KEY_FILE: /run/secrets/command_sign_key

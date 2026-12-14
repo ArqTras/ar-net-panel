@@ -154,7 +154,7 @@ info "TLS mode:         internal (custom Caddy CA)"
 info "Panel allowlist:  $ALLOW"
 info "Agent allowlist:  $AGENT_ALLOW"
 info "Admin email:      $ADMIN_EMAIL"
-info "Admin password:   $ADMIN_PASSWORD"
+info "Password:         one-time, printed at the end of the install"
 info "Build mode:       $BUILD_MODE"
 
 ALLOW="$(normalize_list "$ALLOW")"
@@ -203,7 +203,9 @@ rm -rf "$ARNET_HOME/tools"; cp -r tools "$ARNET_HOME/tools"; chmod 0755 "$ARNET_
 cp -rf deploy/. "$ARNET_HOME/deploy/"
 # bin/arnet-server doesn't exist in repo (built in Docker) — skip copying
 rm -rf "$ARNET_HOME/src/server"; cp -r src/server "$ARNET_HOME/src/server"
-chmod 755 "$ARNET_HOME/deploy/db-init/"*.sh 2>/dev/null || true
+# Official postgres image re-execs as uid 999 before reading init scripts.
+# umask 027 leaves this directory 0750 root:root, so that ls exits 2 and the container restart-loops.
+chmod 0755 "$ARNET_HOME/deploy/db-init" "$ARNET_HOME/deploy/db-init/"*.sh 2>/dev/null || true
 install -m 0750 deploy/scripts/arnetctl /usr/local/sbin/arnetctl
 chmod +x /usr/local/sbin/arnetctl
 for f in docs/*.md README.md INSTALL.md SECURITY.md; do [[ -f "$f" ]] && install -D -m 0640 "$f" "$ARNET_HOME/docs/$(basename "$f")"; done
@@ -315,7 +317,11 @@ step "Starting database"
 dc up -d db
 for i in $(seq 1 60); do
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q db)" 2>/dev/null)" == "healthy" ]] && break
-  sleep 2; [[ $i -eq 60 ]] && die "PostgreSQL failed to start (docker compose logs db)."
+  sleep 2
+  if [[ $i -eq 60 ]]; then
+    dc logs --tail 80 db >&2 || true
+    die "PostgreSQL failed to start."
+  fi
 done
 
 step "Starting server (migrations) and Caddy"
@@ -328,18 +334,17 @@ done
 dc exec -T server /arnet-server version
 
 # ---------- 7. first administrator (default admin/admin) ----------
-step "Creating administrator user (admin@local / admin)"
-# admin create generates random password — we fetch it, then reset to 'admin'
-ADMIN_PW="$(dc exec -T server /arnet-server admin create --email "$ADMIN_EMAIL" --role admin --quiet 2>/dev/null | tr -d '\r\n')"
-if [[ -z "$ADMIN_PW" ]]; then
-  # If user already exists, reset password
-  warn "User may already exist — resetting password to 'admin'"
-  dc exec -T server /arnet-server admin reset-password --email "$ADMIN_EMAIL" --force --quiet 2>/dev/null || true
-  ADMIN_PW="$ADMIN_PASSWORD"
+# admin create / reset-password always generate a random one-time password
+# (policy minimum is 12 characters, so the literal "admin" cannot be stored).
+step "Creating administrator user (${ADMIN_EMAIL})"
+CREATED_PW="$(dc exec -T server /arnet-server admin create --email "$ADMIN_EMAIL" --role admin --quiet 2>/dev/null | tr -d '\r\n' || true)"
+if [[ -z "$CREATED_PW" ]]; then
+  CREATED_PW="$(dc exec -T server /arnet-server admin reset-password --email "$ADMIN_EMAIL" --force --quiet 2>/dev/null | tr -d '\r\n' || true)"
+fi
+if [[ -n "$CREATED_PW" ]]; then
+  ADMIN_PASSWORD="$CREATED_PW"
 else
-  # Set password to 'admin' (default for local install)
-  dc exec -T server /arnet-server admin reset-password --email "$ADMIN_EMAIL" --force --quiet 2>/dev/null || true
-  ADMIN_PW="$ADMIN_PASSWORD"
+  warn "Could not read the one-time password. Reset it: arnetctl admin reset-password --email ${ADMIN_EMAIL} --force"
 fi
 
 # ---------- 8. CA certificate (internal mode) ----------

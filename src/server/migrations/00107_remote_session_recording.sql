@@ -29,6 +29,7 @@ CREATE INDEX IF NOT EXISTS idx_remote_session_recordings_status ON remote_sessio
 CREATE INDEX IF NOT EXISTS idx_remote_session_recordings_started ON remote_session_recordings(started_at);
 
 -- Trigger to auto-update updated_at
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION update_remote_session_recordings_updated_at()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -36,6 +37,7 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 DROP TRIGGER IF EXISTS trigger_remote_session_recordings_updated_at ON remote_session_recordings;
 CREATE TRIGGER trigger_remote_session_recordings_updated_at

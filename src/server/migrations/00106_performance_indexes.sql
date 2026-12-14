@@ -5,26 +5,30 @@
 CREATE INDEX IF NOT EXISTS agents_modules_status_gin ON agents USING GIN (modules_status);
 
 -- GIN index on agents.data (jsonb) for inventory queries (if column exists)
+-- +goose StatementBegin
 DO $$
 BEGIN
     IF EXISTS (
-        SELECT 1 FROM information_schema.columns 
+        SELECT 1 FROM information_schema.columns
         WHERE table_name = 'agents' AND column_name = 'data' AND data_type = 'jsonb'
     ) THEN
         CREATE INDEX IF NOT EXISTS agents_data_gin ON agents USING GIN (data);
     END IF;
 END $$;
+-- +goose StatementEnd
 
 -- GIN index on agents.tags (jsonb) if column exists
+-- +goose StatementBegin
 DO $$
 BEGIN
     IF EXISTS (
-        SELECT 1 FROM information_schema.columns 
+        SELECT 1 FROM information_schema.columns
         WHERE table_name = 'agents' AND column_name = 'tags' AND data_type = 'jsonb'
     ) THEN
         CREATE INDEX IF NOT EXISTS agents_tags_gin ON agents USING GIN (tags);
     END IF;
 END $$;
+-- +goose StatementEnd
 
 -- GIN index on security_events.raw (jsonb)
 CREATE INDEX IF NOT EXISTS security_events_raw_gin ON security_events USING GIN (raw);
@@ -36,16 +40,18 @@ CREATE INDEX IF NOT EXISTS agent_live_metrics_agent_ts_desc
 
 -- Composite index on agent_heartbeats(tenant_id, received_at DESC) for offline sweep
 -- First check if agent_heartbeats table exists
+-- +goose StatementBegin
 DO $$
 BEGIN
     IF EXISTS (
-        SELECT 1 FROM information_schema.tables 
+        SELECT 1 FROM information_schema.tables
         WHERE table_name = 'agent_heartbeats'
     ) THEN
-        CREATE INDEX IF NOT EXISTS agent_heartbeats_tenant_received_desc 
+        CREATE INDEX IF NOT EXISTS agent_heartbeats_tenant_received_desc
             ON agent_heartbeats (tenant_id, received_at DESC);
     END IF;
 END $$;
+-- +goose StatementEnd
 
 -- Index on enrollment_tokens.expires_at for cleanup
 CREATE INDEX IF NOT EXISTS enrollment_tokens_expires_at ON enrollment_tokens (expires_at);

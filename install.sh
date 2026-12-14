@@ -115,7 +115,7 @@ TXT_BUILD_IMAGE="Building arnet-server image (%s)"
 TXT_BUILD_FAILED_SOURCE="Source build failed — using verified binary from package (prebuilt)."
 TXT_BUILD_FAILED="Image build failed."
 TXT_START_DB="Starting database"
-TXT_DB_FAILED="PostgreSQL failed to start (docker compose logs db)."
+TXT_DB_FAILED="PostgreSQL failed to start."
 TXT_START_SERVER="Starting server (migrations run automatically) and Caddy"
 TXT_SERVER_UNHEALTHY="arnet-server not healthy."
 TXT_SERVER_VERSION="arnet-server version"
@@ -446,7 +446,9 @@ rm -rf "$ARNET_HOME/tools"; cp -r tools "$ARNET_HOME/tools"; chmod 0755 "$ARNET_
 cp -rf deploy/. "$ARNET_HOME/deploy/"
 install -m 0755 bin/arnet-server "$ARNET_HOME/bin/arnet-server"
 rm -rf "$ARNET_HOME/src/server"; cp -r src/server "$ARNET_HOME/src/server"
-chmod 755 "$ARNET_HOME/deploy/db-init/"*.sh
+# Official postgres image re-execs as uid 999 before reading init scripts.
+# umask 027 leaves this directory 0750 root:root, so that ls exits 2 and the container restart-loops.
+chmod 0755 "$ARNET_HOME/deploy/db-init" "$ARNET_HOME/deploy/db-init/"*.sh
 install -m 0750 deploy/scripts/arnetctl /usr/local/sbin/arnetctl
 for f in docs/*.md README.md INSTALL.md SECURITY.md; do [[ -f "$f" ]] && install -D -m 0640 "$f" "$ARNET_HOME/docs/$(basename "$f")"; done
 if [[ "$TLS_MODE" == "custom" ]]; then
@@ -578,7 +580,11 @@ step "${TXT_START_DB}"
 dc up -d db
 for i in $(seq 1 60); do
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q db)" 2>/dev/null)" == "healthy" ]] && break
-  sleep 2; [[ $i -eq 60 ]] && die "${TXT_DB_FAILED}"
+  sleep 2
+  if [[ $i -eq 60 ]]; then
+    dc logs --tail 80 db >&2 || true
+    die "${TXT_DB_FAILED}"
+  fi
 done
 
 # Snapshot password hashes before restart on updates — post-deploy must NOT mutate them.
