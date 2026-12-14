@@ -22,4 +22,4 @@ tmp-*.sh
 src/server/docs/swagger.json
 src/server/docs/swagger.yaml
 src/server/docs/docs.go
-src/server/vendor/
+# vendor/ MUSI być w repo — Dockerfile buduje z -mod=vendor (brak dostępu do sieci w buildzie)
