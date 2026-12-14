@@ -34,6 +34,7 @@ import (
 	"github.com/ar-net/ar-net-panel/server/internal/pki"
 	"github.com/ar-net/ar-net-panel/server/internal/secretbox"
 	"github.com/ar-net/ar-net-panel/server/internal/store"
+	workerpkg "github.com/ar-net/ar-net-panel/server/internal/worker"
 	"github.com/ar-net/ar-net-panel/server/web"
 )
 
@@ -226,6 +227,17 @@ func serve() error {
 	if ns := srv.Agents.NonceStore; ns != nil {
 		ns.StartCleanup(ctx)
 		defer ns.StopCleanup()
+	}
+
+	// Start agent builder worker
+	if cfg.AgentBuildEnabled {
+		agentBuilderWorker := workerpkg.NewAgentBuilderWorker(cfg, st.DB, st)
+		if err := agentBuilderWorker.Start(ctx); err != nil {
+			slog.Error("Failed to start agent builder worker", "error", err)
+		} else {
+			defer agentBuilderWorker.Stop()
+			slog.Info("Agent builder worker started")
+		}
 	}
 
 	panel := &http.Server{Addr: cfg.Listen, Handler: srv.PanelHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 64 << 10}
@@ -557,6 +569,17 @@ func worker() error {
 	if ns := srv.Agents.NonceStore; ns != nil {
 		ns.StartCleanup(ctx)
 		defer ns.StopCleanup()
+	}
+
+	// Start agent builder worker
+	if cfg.AgentBuildEnabled {
+		agentBuilderWorker := workerpkg.NewAgentBuilderWorker(cfg, st.DB, st)
+		if err := agentBuilderWorker.Start(ctx); err != nil {
+			slog.Error("Failed to start agent builder worker", "error", err)
+		} else {
+			defer agentBuilderWorker.Stop()
+			slog.Info("Agent builder worker started")
+		}
 	}
 
 	startBackground(ctx, srv, st)

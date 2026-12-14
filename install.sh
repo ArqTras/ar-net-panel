@@ -741,6 +741,58 @@ if [[ -f "$ARNET_HOME/caddy-local-root.crt" || -d "$SRC_DIR/agent-windows" ]]; t
   pack_agent_with_ca || warn "${TXT_AGENT_PKG_FAILED}"
 fi
 
+# ---------- 8d. Trigger default tenant agent builds via API ----------
+# After successful installation, trigger agent builds for the default tenant
+# This uses the new agent build API endpoints
+trigger_default_tenant_agent_builds() {
+  local max_wait=60
+  local wait_interval=5
+  
+  # Wait for server to be fully ready
+  for i in $(seq 1 $((max_wait / wait_interval))); do
+    if dc exec -T server /arnet-server version >/dev/null 2>&1; then
+      break
+    fi
+    sleep $wait_interval
+  done
+  
+  # Get default tenant ID
+  local default_tenant_id
+  default_tenant_id="$(dc exec -T db psql -U arnet_owner -d arnet -At -c "SELECT id::text FROM tenants WHERE slug='default' LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
+  
+  if [[ -z "$default_tenant_id" ]]; then
+    warn "Default tenant not found, skipping agent build trigger."
+    return 0
+  fi
+  
+  info "Triggering agent builds for default tenant (ID: $default_tenant_id)..."
+  
+  # Trigger builds for all platforms via API
+  # Note: This requires admin authentication. We'll use the arnetctl or direct API call
+  # For now, we'll just enqueue the build jobs directly in the database
+  dc exec -T db psql -U arnet_owner -d arnet -c "
+    INSERT INTO tenant_agent_builds (tenant_id, platform, status, build_config, triggered_by, retry_count)
+    VALUES 
+      ('$default_tenant_id', 'windows-zip', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0),
+      ('$default_tenant_id', 'windows-msi', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0),
+      ('$default_tenant_id', 'android-apk', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0),
+      ('$default_tenant_id', 'android-aab', 'pending', '{}', '00000000-0000-0000-0000-000000000000', 0)
+    ON CONFLICT (tenant_id, platform) DO UPDATE SET
+      status = 'pending',
+      retry_count = 0,
+      error_message = NULL,
+      started_at = NULL,
+      completed_at = NULL,
+      artifact_path = NULL,
+      artifact_sha256 = NULL,
+      artifact_size = NULL
+  " >/dev/null 2>&1 && info "Agent build jobs enqueued for default tenant." || warn "Failed to enqueue agent build jobs for default tenant."
+}
+
+if [[ "$FIRST_INSTALL" == "yes" ]]; then
+  trigger_default_tenant_agent_builds
+fi
+
 # ---------- 9. firewall (optional) ----------
 install -m 0755 deploy/firewall/arnet-docker-user.sh /usr/local/sbin/arnet-docker-user
 if [[ "$FIREWALL" == "yes" ]]; then

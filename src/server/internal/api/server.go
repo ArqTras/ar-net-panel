@@ -67,28 +67,29 @@ func getEnvInt(key string, def int) int {
 
 // Server holds dependencies.
 type Server struct {
-	Cfg        *config.Config
-	Store      *store.Store
-	Audit      *audit.Logger
-	Box        *secretbox.Box
-	Version    string
-	Static     fs.FS
-	PanelGuard *ipallow.Guard
-	AgentGuard *ipallow.Guard
-	Agents     *agentapi.Handler
-	CA         *pki.CA
-	CmdSigner  *cmdsign.Signer
-	Remote     *remotedesk.Hub
-	Notify     *notify.Dispatcher
-	trusted    *ipallow.Matcher
-	health     *ipallow.Matcher
-	loginRL    *auth.RateLimiter
-	apiRL      *auth.RateLimiter
-	denyLogRL  *auth.RateLimiter
-	rdFrameRL  *auth.RateLimiter
-	rdInputRL  *auth.RateLimiter
-	rdWSRL     *auth.RateLimiter
-	now        func() time.Time
+	Cfg               *config.Config
+	Store             *store.Store
+	Audit             *audit.Logger
+	Box               *secretbox.Box
+	Version           string
+	Static            fs.FS
+	PanelGuard        *ipallow.Guard
+	AgentGuard        *ipallow.Guard
+	Agents            *agentapi.Handler
+	CA                *pki.CA
+	CmdSigner         *cmdsign.Signer
+	Remote            *remotedesk.Hub
+	RecordingManager  *remotedesk.RecordingManager
+	Notify            *notify.Dispatcher
+	trusted           *ipallow.Matcher
+	health            *ipallow.Matcher
+	loginRL           *auth.RateLimiter
+	apiRL             *auth.RateLimiter
+	denyLogRL         *auth.RateLimiter
+	rdFrameRL         *auth.RateLimiter
+	rdInputRL         *auth.RateLimiter
+	rdWSRL            *auth.RateLimiter
+	now               func() time.Time
 }
 
 // New wires the server.
@@ -114,6 +115,12 @@ func New(cfg *config.Config, st *store.Store, box *secretbox.Box, static fs.FS, 
 		s.Agents.DistDir = cfg.AgentDistDir
 		s.Agents.UploadDir = cfg.UploadDir
 		s.Agents.RelayEnabled = cfg.RelayEnabled
+
+		// Initialize recording manager if enabled
+		if cfg.RecordingEnabled {
+			recCfg := cfg.ToRecordingConfig()
+			s.RecordingManager = remotedesk.NewRecordingManager(recCfg)
+		}
 	}
 	s.PanelGuard = ipallow.NewGuard(func(ctx context.Context) ([]netip.Prefix, error) { return st.AllowPrefixes(ctx, "panel") }, AllowlistCacheTTL, s.trusted)
 	s.AgentGuard = ipallow.NewGuard(func(ctx context.Context) ([]netip.Prefix, error) { return st.AllowPrefixes(ctx, "agent") }, AllowlistCacheTTL, s.trusted)
@@ -581,13 +588,21 @@ func (s *Server) PanelHandler() http.Handler {
 						r.Post("/network/snmp-packs/ensure", s.handleNetworkSNMPPackEnsure)
 						r.Post("/network/devices/{id}/counters", s.handleDeviceCounterCreate)
 						r.Post("/agents/{id}/uninstall-msi", s.handleAgentUninstallMSI)
-						r.Post("/agents/{id}/rsop/collect", s.handleAgentRsopCollect)
-						r.Post("/agents/{id}/local-policy/apply", s.handleAgentLocalPolicyApply)
-						r.Post("/remote/{id}/stop", s.handleRemoteStop)
-						r.Get("/remote/{id}", s.handleRemoteStatus)
-						r.Get("/remote/{id}/frame", s.handleRemoteFrame)
-						r.Post("/remote/{id}/input", s.handleRemoteInput)
-						r.Get("/remote/{id}/ws", s.handleRemoteWS)
+r.Post("/agents/{id}/rsop/collect", s.handleAgentRsopCollect)
+					r.Post("/agents/{id}/local-policy/apply", s.handleAgentLocalPolicyApply)
+					r.Post("/remote/{id}/stop", s.handleRemoteStop)
+					r.Get("/remote/{id}", s.handleRemoteStatus)
+					r.Get("/remote/{id}/frame", s.handleRemoteFrame)
+					r.Post("/remote/{id}/input", s.handleRemoteInput)
+					r.Get("/remote/{id}/ws", s.handleRemoteWS)
+					// Recording endpoints
+					r.Post("/remote/{id}/recording/start", s.handleRemoteRecordingStart)
+					r.Post("/remote/recordings/{id}/stop", s.handleRemoteRecordingStop)
+					r.Get("/remote/recordings/{id}/status", s.handleRemoteRecordingStatus)
+					r.Get("/remote/recordings", s.handleRemoteRecordingList)
+					r.Get("/remote/recordings/{id}/download", s.handleRemoteRecordingDownload)
+					r.Get("/remote/recordings/{id}/playback", s.handleRemoteRecordingPlayback)
+					r.Delete("/remote/recordings/{id}", s.handleRemoteRecordingDelete)
 					})
 					r.Group(func(r chi.Router) {
 						r.Use(requireRole(auth.RoleAdmin))
@@ -668,6 +683,11 @@ func (s *Server) PanelHandler() http.Handler {
 						r.Post("/branches", s.handleBranchCreate)
 						r.Patch("/branches/{id}", s.handleBranchPatch)
 						r.Post("/clients/users", s.handleClientUserCreate)
+						// Tenant agent builds
+						r.Post("/tenants/{id}/agents/build", s.handleTenantAgentBuildTrigger)
+						r.Get("/tenants/{id}/agents/build/status", s.handleTenantAgentBuildStatus)
+						r.Get("/tenants/{id}/agents/packages", s.handleTenantAgentPackages)
+						r.Get("/tenants/{id}/agents/packages/{platform}/download", s.handleTenantAgentPackageDownload)
 						r.Get("/audit", s.handleAuditList)
 						r.Get("/audit/verify", s.handleAuditVerify)
 						r.Get("/audit/export", s.handleAuditExport)

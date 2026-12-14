@@ -172,3 +172,20 @@ func (s *Store) UniqueTenantSlug(ctx context.Context, base string) (string, erro
 	}
 	return "", errors.New("slug exhausted")
 }
+
+// GetTenantBySlug returns a tenant by slug
+func (s *Store) GetTenantBySlug(ctx context.Context, slug string) (*TenantDetail, error) {
+	var t TenantDetail
+	err := s.DB.QueryRow(ctx, `
+		SELECT t.id::text, t.name, t.slug, t.created_at::text,
+			(SELECT count(*) FROM branches b WHERE b.tenant_id=t.id),
+			(SELECT count(*) FROM agents a WHERE a.tenant_id=t.id AND a.status<>'revoked'),
+			(SELECT count(*) FROM users u WHERE u.tenant_id=t.id),
+			COALESCE(t.offline_grace_seconds, 180)
+		FROM tenants t WHERE t.slug = $1
+	`, slug).Scan(&t.ID, &t.Name, &t.Slug, &t.CreatedAt, &t.BranchCount, &t.AgentCount, &t.UserCount, &t.OfflineGraceSeconds)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}

@@ -1346,3 +1346,149 @@ body.console-mode .card.dense table th { padding: 4px 8px; font-size: 12.5px; }
 .pwa-install-prompt-desc { font-size: 12px; color: var(--muted); }
 
 .pwa-install-prompt-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* Agent build status indicators */
+.agent-build-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.agent-build-status.pending {
+  background: rgba(255, 197, 61, 0.15);
+  border: 1px solid rgba(255, 197, 61, 0.3);
+  color: var(--warn);
+}
+
+.agent-build-status.building {
+  background: rgba(59, 199, 255, 0.15);
+  border: 1px solid rgba(59, 199, 255, 0.3);
+  color: var(--accent);
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.agent-build-status.completed {
+  background: rgba(57, 255, 136, 0.15);
+  border: 1px solid rgba(57, 255, 136, 0.3);
+  color: var(--ok);
+}
+
+.agent-build-status.failed {
+  background: rgba(226, 30, 128, 0.15);
+  border: 1px solid rgba(226, 30, 128, 0.3);
+  color: var(--hot);
+}
+
+/* Agent build progress bar */
+.agent-build-progress {
+  height: 4px;
+  background: var(--surface);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.agent-build-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+/* Agent package table */
+.agent-package-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.agent-package-table th,
+.agent-package-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-package-table th {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.agent-package-table tr:hover td {
+  background: var(--surface);
+}
+
+.agent-package-table .platform-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.agent-package-table .platform-windows-zip { background: rgba(0, 123, 255, 0.2); color: #4da6ff; }
+.agent-package-table .platform-windows-msi { background: rgba(0, 123, 255, 0.2); color: #4da6ff; border: 1px solid rgba(0, 123, 255, 0.3); }
+.agent-package-table .platform-android-apk { background: rgba(57, 255, 136, 0.2); color: var(--ok); }
+.agent-package-table .platform-android-aab { background: rgba(57, 255, 136, 0.2); color: var(--ok); border: 1px solid rgba(57, 255, 136, 0.3); }
+
+/* Build trigger modal */
+.build-trigger-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.build-trigger-modal .platform-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.build-trigger-modal .platform-option {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.build-trigger-modal .platform-option:hover {
+  border-color: var(--accent);
+  background: var(--card);
+}
+
+.build-trigger-modal .platform-option input[type="radio"] {
+  margin-right: 8px;
+  accent-color: var(--accent);
+}
+
+/* KPI cards for agent builds */
+.kpi-build {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.kpi-build .value {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+}

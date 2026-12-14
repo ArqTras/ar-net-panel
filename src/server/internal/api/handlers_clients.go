@@ -1,13 +1,18 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/ar-net/ar-net-panel/server/internal/agentpkg"
 	"github.com/ar-net/ar-net-panel/server/internal/audit"
 	"github.com/ar-net/ar-net-panel/server/internal/auth"
 	"github.com/ar-net/ar-net-panel/server/internal/store"
@@ -188,6 +193,10 @@ func (s *Server) handleClientCreate(w http.ResponseWriter, r *http.Request) {
 		s.txErr(w, r, err)
 		return
 	}
+	
+	// Trigger agent builds for the new tenant asynchronously
+	go s.triggerAgentBuildsForNewTenant(r.Context(), id, name, slug)
+	
 	writeJSON(w, 201, map[string]any{"ok": true, "id": id, "slug": slug})
 }
 
@@ -427,4 +436,67 @@ func (s *Server) handleClientUserCreate(w http.ResponseWriter, r *http.Request) 
 		out["email_error"] = "SMTP serwera wyłączony lub nieukonfigurowany — hasło pokazane tylko tutaj."
 	}
 	writeJSON(w, 201, out)
+}
+
+// triggerAgentBuildsForNewTenant enqueues agent build jobs for a newly created tenant
+func (s *Server) triggerAgentBuildsForNewTenant(ctx context.Context, tenantID, tenantName, tenantSlug string) {
+	// Small delay to ensure transaction is committed
+	time.Sleep(2 * time.Second)
+	
+	serverURL := s.Cfg.PublicURL
+	if serverURL == "" {
+		serverURL = "https://panel.ar-net.info:9443"
+	}
+
+	serverPin := s.Cfg.AgentServerPin
+	caCertPath := s.Cfg.CaddyRootCrt
+	if caCertPath == "" {
+		caCertPath = "/opt/arnet/caddy-local-root.crt"
+	}
+
+	// Generate enrollment token
+	enrollmentToken, err := s.generateEnrollmentTokenForBuild(ctx, tenantID)
+	if err != nil {
+		slog.Warn("Failed to generate enrollment token for new tenant build", "tenant", tenantID, "error", err)
+		enrollmentToken = ""
+	}
+
+	platforms := []string{"windows-zip", "windows-msi", "android-apk", "android-aab"}
+	
+	for _, platform := range platforms {
+		buildConfig := agentpkg.BuildConfig{
+			TenantID:        tenantID,
+			TenantName:      tenantName,
+			TenantSlug:      tenantSlug,
+			ServerURL:       serverURL,
+			ServerPin:       serverPin,
+			CACertPath:      caCertPath,
+			EnrollmentToken: enrollmentToken,
+			OutputDir:       s.Cfg.AgentDistDir + "/tenant-" + tenantID,
+			Version:         s.getAgentVersion(),
+		}
+
+		buildConfigJSON, _ := json.Marshal(buildConfig)
+
+		_, err = s.Store.DB.Exec(ctx, `
+			INSERT INTO tenant_agent_builds (tenant_id, platform, status, build_config, triggered_by, retry_count)
+			VALUES ($1, $2, 'pending', $3, '00000000-0000-0000-0000-000000000000', 0)
+			ON CONFLICT (tenant_id, platform) DO UPDATE SET
+				status = 'pending',
+				build_config = EXCLUDED.build_config,
+				retry_count = 0,
+				error_message = NULL,
+				started_at = NULL,
+				completed_at = NULL,
+				artifact_path = NULL,
+				artifact_sha256 = NULL,
+				artifact_size = NULL
+		`, tenantID, platform, buildConfigJSON)
+		
+		if err != nil {
+			slog.Error("Failed to enqueue agent build for new tenant", "tenant", tenantID, "platform", platform, "error", err)
+		} else {
+			slog.Info("Enqueued agent build for new tenant", "tenant", tenantID, "platform", platform)
+		}
+	}
 }

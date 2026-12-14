@@ -10895,6 +10895,52 @@ msiexec /i ArNetAgent-0.5.0-x64.msi /qn SERVER_URL=${srv} ENROLL_TOKEN=arnet-enr
         refresh();
       } catch (e) { info("t:common.error", h("p", { class: "err" }, e.message)); }
     } }, "Dodaj klienta");
+
+    // Agent build trigger function
+    const triggerAgentBuilds = async (tenantId, tenantName) => {
+      const platformOptions = [
+        ["windows-zip", "Windows ZIP"],
+        ["windows-msi", "Windows MSI"],
+        ["android-apk", "Android APK"],
+        ["android-aab", "Android AAB"],
+        ["all", "Wszystkie platformy"]
+      ];
+      const a = await ask("Buduj agenta dla: " + tenantName, [
+        { name: "platform", label: "Platforma", options: platformOptions, value: "all" },
+        totpField,
+      ], "Uruchom budowanie");
+      if (!a) return;
+      try {
+        await api("POST", "/tenants/" + encodeURIComponent(tenantId) + "/agents/build", {
+          platform: a.platform,
+          totp_code: a.totp_code
+        });
+        info("Budowanie uruchomione", h("p", {}, "Zadania budowania zostały dodane do kolejki. Status dostępny w zakładce Paczki agenta."));
+      } catch (e) { info("t:common.error", h("p", { class: "err" }, e.message)); }
+    };
+
+    // View agent packages for tenant
+    const viewAgentPackages = async (tenantId, tenantName) => {
+      body.replaceChildren(h("div", { class: "boot" }, "Ładowanie pakietów agenta..."));
+      try {
+        const pkgs = await api("GET", "/tenants/" + encodeURIComponent(tenantId) + "/agents/packages");
+        const rows = (pkgs || []).map((p) => h("tr", {},
+          h("td", {}, p.platform),
+          h("td", { class: "muted" }, p.version || "—"),
+          h("td", { class: "mono" }, formatDate(p.completed_at)),
+          h("td", {}, formatNumber(p.artifact_size) + " B"),
+          h("td", { class: "mono" }, p.artifact_sha256 ? p.artifact_sha256.substring(0, 16) + "…" : "—"),
+          h("td", {}, h("button", { class: "btn sm", onclick: () => {
+            window.location.href = "/api/v1/tenants/" + encodeURIComponent(tenantId) + "/agents/packages/" + encodeURIComponent(p.platform) + "/download";
+          } }, "Pobierz"))));
+        body.replaceChildren(
+          h("section", { class: "card" }, h("h2", {}, "Paczki agenta dla: " + tenantName),
+            table(["Platforma", "Wersja", "Zakończono", "Rozmiar", "SHA256", ""], rows, "Brak gotowych pakietów. Uruchom budowanie aby wygenerować.")),
+          h("div", { class: "row-actions" },
+            h("button", { class: "btn", onclick: () => tabClients(body) }, "← Powrót do klientów"))
+        );
+      } catch (e) { body.replaceChildren(errorCard(e)); }
+    };
     const addBranch = h("button", { class: "btn", onclick: async () => {
       const opts = (r.clients || []).map((c) => [c.id, c.name]);
       if (!opts.length) { info("Brak klientów", h("p", {}, "Najpierw utwórz klienta.")); return; }
@@ -10975,7 +11021,10 @@ msiexec /i ArNetAgent-0.5.0-x64.msi /qn SERVER_URL=${srv} ENROLL_TOKEN=arnet-enr
       h("td", {}, c.name), h("td", { class: "mono" }, c.slug),
       h("td", {}, String(c.branch_count)), h("td", {}, String(c.agent_count)), h("td", {}, String(c.user_count)),
       h("td", { class: "muted" }, fmtDate(c.created_at)),
-      h("td", {}, h("button", { class: "btn sm", onclick: editClient(c) }, "t:common.edit"))));
+      h("td", {}, 
+        h("button", { class: "btn sm", onclick: editClient(c) }, "t:common.edit"),
+        h("button", { class: "btn sm", style: "margin-left:4px;", onclick: () => triggerAgentBuilds(c.id, c.name) }, "Buduj agenta"),
+        h("button", { class: "btn sm", style: "margin-left:4px;", onclick: () => viewAgentPackages(c.id, c.name) }, "Paczki"))));
     const branchRows = branches.map((b) => h("tr", {},
       h("td", {}, b.tenant), h("td", {}, b.name), h("td", { class: "mono" }, b.code || "—"),
       h("td", {}, b.city || "—"), h("td", {}, b.address || "—"),

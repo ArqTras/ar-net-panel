@@ -9,9 +9,12 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ar-net/ar-net-panel/server/internal/ipallow"
+	"github.com/ar-net/ar-net-panel/server/internal/remotedesk"
 )
 
 // Config is the runtime configuration.
@@ -73,10 +76,39 @@ type Config struct {
 	// IMAPPollEnabled enables the background IMAP → HelpDesk ticket poller.
 	IMAPPollEnabled bool
 
+	// Agent package building configuration
+	// AgentBuildEnabled enables automatic agent package building for tenants.
+	AgentBuildEnabled bool
+	// AgentBuildTimeout is the maximum time allowed for a single agent build.
+	AgentBuildTimeout time.Duration
+	// AgentBuildParallel is the number of parallel build workers.
+	AgentBuildParallel int
+	// AgentWindowsBuildScript is the path to the Windows agent build script (build.ps1).
+	AgentWindowsBuildScript string
+	// AgentAndroidBuildScript is the path to the Android agent project directory.
+	AgentAndroidBuildScript string
+
 	// I18nEnabled enables internationalization support (feature flag for gradual rollout).
 	I18nEnabled bool
 	// DefaultLang is the default language code (en, pl).
 	DefaultLang string
+
+	// Recording configuration for remote desktop sessions
+	RecordingEnabled        bool
+	RecordingStorage        string // "s3" or "local"
+	RecordingS3Endpoint     string
+	RecordingS3Bucket       string
+	RecordingS3Region       string
+	RecordingS3AccessKey    string
+	RecordingS3SecretKey    string
+	RecordingS3UsePathStyle bool
+	RecordingLocalPath      string
+	RecordingChunkDuration  time.Duration
+	RecordingMaxDuration    time.Duration
+	RecordingRequireConsent bool
+	RecordingMimeType       string
+	RecordingVideoCodec     string
+	RecordingAudioCodec     string
 }
 
 func env(k, def string) string {
@@ -92,6 +124,15 @@ func envBool(k string, def bool) bool {
 		return true
 	case "0", "false", "no", "nie", "off":
 		return false
+	}
+	return def
+}
+
+func envInt(k string, def int) int {
+	if v := env(k, ""); v != "" {
+		if i, err := strconv.Atoi(v); err == nil {
+			return i
+		}
 	}
 	return def
 }
@@ -220,8 +261,34 @@ func Load(needMasterKey bool) (*Config, error) {
 	c.SFlowListen = env("ARNET_SFLOW_LISTEN", "")
 	c.RelayEnabled = envBool("ARNET_RELAY_ENABLED", false)
 	c.IMAPPollEnabled = envBool("ARNET_IMAP_POLL_ENABLED", false)
+
+	// Agent package building configuration
+	c.AgentBuildEnabled = envBool("ARNET_AGENT_BUILD_ENABLED", true)
+	c.AgentBuildTimeout = time.Duration(envInt("ARNET_AGENT_BUILD_TIMEOUT", 300)) * time.Second
+	c.AgentBuildParallel = envInt("ARNET_AGENT_BUILD_PARALLEL", 2)
+	c.AgentWindowsBuildScript = env("ARNET_AGENT_WINDOWS_BUILD_SCRIPT", "")
+	c.AgentAndroidBuildScript = env("ARNET_AGENT_ANDROID_BUILD_SCRIPT", "")
+
 	c.I18nEnabled = envBool("ARNET_I18N_ENABLED", false)
 	c.DefaultLang = env("ARNET_DEFAULT_LANG", "en")
+
+	// Recording configuration
+	c.RecordingEnabled = envBool("ARNET_RECORDING_ENABLED", false)
+	c.RecordingStorage = env("ARNET_RECORDING_STORAGE", "s3")
+	c.RecordingS3Endpoint = env("ARNET_RECORDING_S3_ENDPOINT", "")
+	c.RecordingS3Bucket = env("ARNET_RECORDING_S3_BUCKET", "")
+	c.RecordingS3Region = env("ARNET_RECORDING_S3_REGION", "us-east-1")
+	c.RecordingS3AccessKey = env("ARNET_RECORDING_S3_ACCESS_KEY", "")
+	c.RecordingS3SecretKey = env("ARNET_RECORDING_S3_SECRET_KEY", "")
+	c.RecordingS3UsePathStyle = envBool("ARNET_RECORDING_S3_USE_PATH_STYLE", false)
+	c.RecordingLocalPath = env("ARNET_RECORDING_LOCAL_PATH", "/var/lib/arnet/recordings")
+	c.RecordingChunkDuration = time.Duration(envInt("ARNET_RECORDING_CHUNK_DURATION", 30)) * time.Second
+	c.RecordingMaxDuration = time.Duration(envInt("ARNET_RECORDING_MAX_DURATION", 28800)) * time.Second // 8 hours
+	c.RecordingRequireConsent = envBool("ARNET_RECORDING_REQUIRE_CONSENT", true)
+	c.RecordingMimeType = env("ARNET_RECORDING_MIME_TYPE", "video/webm")
+	c.RecordingVideoCodec = env("ARNET_RECORDING_VIDEO_CODEC", "vp9")
+	c.RecordingAudioCodec = env("ARNET_RECORDING_AUDIO_CODEC", "opus")
+
 	if needMasterKey {
 		mk, err := secret("ARNET_MASTER_KEY", "master-key")
 		if err != nil {
@@ -247,6 +314,27 @@ func Load(needMasterKey bool) (*Config, error) {
 		}
 	}
 	return c, nil
+}
+
+// ToRecordingConfig converts Config to remotedesk.RecordingConfig.
+func (c *Config) ToRecordingConfig() *remotedesk.RecordingConfig {
+	return &remotedesk.RecordingConfig{
+		Enabled:            c.RecordingEnabled,
+		StorageType:        c.RecordingStorage,
+		S3Endpoint:         c.RecordingS3Endpoint,
+		S3Bucket:           c.RecordingS3Bucket,
+		S3Region:           c.RecordingS3Region,
+		S3AccessKey:        c.RecordingS3AccessKey,
+		S3SecretKey:        c.RecordingS3SecretKey,
+		S3UsePathStyle:     c.RecordingS3UsePathStyle,
+		LocalPath:          c.RecordingLocalPath,
+		ChunkDuration:      c.RecordingChunkDuration,
+		MaxDuration:        c.RecordingMaxDuration,
+		RequireConsent:     c.RecordingRequireConsent,
+		MimeType:           c.RecordingMimeType,
+		VideoCodec:         c.RecordingVideoCodec,
+		AudioCodec:         c.RecordingAudioCodec,
+	}
 }
 
 // enforceSSLMode parses the DSN and ensures sslmode=require or verify-full is set for production.
