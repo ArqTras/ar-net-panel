@@ -2187,17 +2187,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function trendChart(trend) {
-    const W = 640, H = 180, pad = 26, n = trend.length || 1;
-    const max = Math.max(1, ...trend.map((t) => t.failed_logons), ...trend.map((t) => t.alerts * 10));
+    const points = Array.isArray(trend) ? trend : [];
+    const W = 640, H = 180, pad = 26, n = points.length || 1;
+    const max = Math.max(1, ...points.map((pt) => pt.failed_logons), ...points.map((pt) => pt.alerts * 10));
     const svg = h("svg:svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "t:hard.d6a9fe1cf65d" });
     for (let i = 0; i <= 4; i++) { const y = pad + (H - 2 * pad) * i / 4; svg.append(h("svg:line", { class: "gl", x1: pad, x2: W - 6, y1: y, y2: y })); }
     const bw = (W - pad - 10) / n;
-    trend.forEach((t, i) => {
+    points.forEach((pt, i) => {
       const x = pad + i * bw + 6;
-      const h1 = (H - 2 * pad) * t.failed_logons / max, h2 = (H - 2 * pad) * (t.alerts * 10) / max;
-      svg.append(h("svg:rect", { class: "b1", x, y: H - pad - h1, width: bw / 2 - 6, height: Math.max(1, h1), rx: 3 }, h("svg:title", {}, `${t.day}: ${t.failed_logons}${t("hard.46386e47adb1")}`)));
-      svg.append(h("svg:rect", { class: "b2", x: x + bw / 2 - 4, y: H - pad - h2, width: bw / 2 - 6, height: Math.max(1, h2), rx: 3 }, h("svg:title", {}, `${t.day}: ${t.alerts}${t("hard.d42b3199524b")}`)));
-      svg.append(h("svg:text", { x: x + bw / 2 - 8, y: H - 8, "text-anchor": "middle" }, t.day.slice(5)));
+      const h1 = (H - 2 * pad) * pt.failed_logons / max, h2 = (H - 2 * pad) * (pt.alerts * 10) / max;
+      svg.append(h("svg:rect", { class: "b1", x, y: H - pad - h1, width: bw / 2 - 6, height: Math.max(1, h1), rx: 3 }, h("svg:title", {}, `${pt.day}: ${pt.failed_logons}${t("hard.46386e47adb1")}`)));
+      svg.append(h("svg:rect", { class: "b2", x: x + bw / 2 - 4, y: H - pad - h2, width: bw / 2 - 6, height: Math.max(1, h2), rx: 3 }, h("svg:title", {}, `${pt.day}: ${pt.alerts}${t("hard.d42b3199524b")}`)));
+      svg.append(h("svg:text", { x: x + bw / 2 - 8, y: H - 8, "text-anchor": "middle" }, String(pt.day || "").slice(5)));
     });
     return svg;
   }
@@ -2248,10 +2249,11 @@ document.addEventListener('DOMContentLoaded', () => {
   async function viewOverview() {
     shell(h("div", { class: "boot" }, "t:common.loading_panel"));
     let o, patches = { items: [] }, usb = { events: [] }, licenses = { licenses: [] };
-    try { o = await api("GET", "/dashboard/overview"); } catch (e) { if (e.status !== 401) shell(errorCard(e)); return; }
-    try { patches = await api("GET", "/patches?missing=1"); } catch (_) { /* ignore */ }
-    try { usb = await api("GET", "/dataguard/usb-events"); } catch (_) { /* ignore */ }
-    try { licenses = await api("GET", "/licenses"); } catch (_) { /* ignore */ }
+    try {
+      try { o = await api("GET", "/dashboard/overview"); } catch (e) { if (e.status !== 401) shell(errorCard(e)); return; }
+      try { patches = await api("GET", "/patches?missing=1"); } catch (_) { /* ignore */ }
+      try { usb = await api("GET", "/dataguard/usb-events"); } catch (_) { /* ignore */ }
+      try { licenses = await api("GET", "/licenses"); } catch (_) { /* ignore */ }
     const a = o.agents || { online: 0, total: 0, offline: 0, pending: 0 };
     const backup = o.backup || { total: 0, in_rpo: 0, pct: 0 };
     const slaTxt = backup.total ? `${backup.in_rpo}/${backup.total}${t("hard.0862bc40c0f8")}` : "t:backup.no_jobs";
@@ -2344,7 +2346,7 @@ document.addEventListener('DOMContentLoaded', () => {
         kpiLink("#/siec", "t:ui.sieć", `${net.up || 0}/${net.devices || 0}`, `${net.sites || 0} lokalizacji · ${net.alerts || 0}${t("hard.d42b3199524b")}`, net.down ? "warn" : "ok", net.devices ? (net.up || 0) * 100 / net.devices : 0),
         kpiLink("#/zdarzenia", "t:hard.7b2486c9e967", String(o.failed_logons_24h), "Security 4625", o.failed_logons_24h > 50 ? "hot" : "ok"),
         kpiLink("#/nakivo", "Backup RPO", backup.total ? (backup.pct || 0).toFixed(1) + "%" : "—", slaTxt, backup.total && backup.pct < 95 ? "warn" : "ok", backup.total ? backup.pct : 0),
-        kpiLink("#/aktualizacje/ota", "t:dashboard.agents_ota", String(o.agents_outdated), o.ota.latest_version ? "najnowszy: " + o.ota.latest_version : "t:hard.d4fbd2d6519c", o.agents_outdated ? "warn" : "ok"),
+        kpiLink("#/aktualizacje/ota", "t:dashboard.agents_ota", String(o.agents_outdated), (o.ota && o.ota.latest_version) ? "najnowszy: " + o.ota.latest_version : "t:hard.d4fbd2d6519c", o.agents_outdated ? "warn" : "ok"),
         kpiLink("#/aktualizacje", "t:inventory.missing_kb", String(o.pending_patches), "Windows Update", o.pending_patches ? "warn" : "ok"),
         kpiLink("#/zdarzenia", "Otwarte alerty", String(o.open_alerts), "t:hard.4d430351b2fb", o.open_alerts ? "hot" : "ok")),
       widgetToggle,
@@ -2354,16 +2356,20 @@ document.addEventListener('DOMContentLoaded', () => {
       h("div", { class: "cols" },
         h("section", { class: "card" }, h("h2", {}, "Trend 7 dni", h("span", { class: "legend" }, h("span", {}, h("i", { class: "l1" }), "t:hard.ec6a71cf5d0e"), h("span", {}, h("i", { class: "l2" }), "alerty ×10"))), trendChart(o.trend)),
         h("section", { class: "card" }, h("h2", {}, "Ostatnie alerty"),
-          o.recent_alerts.length ? h("ul", { class: "alerts" }, o.recent_alerts.map((al) => h("li", {}, h("span", { class: "badge " + al.severity }, al.severity),
+          (o.recent_alerts || []).length ? h("ul", { class: "alerts" }, (o.recent_alerts || []).map((al) => h("li", {}, h("span", { class: "badge " + al.severity }, al.severity),
             h("div", {}, h("div", { class: "t" }, al.title), h("div", { class: "h mono" }, al.host)), h("span", { class: "muted" }, ago(al.created_at)))))
             : h("div", { class: "empty" }, "t:ui.brak.alertów"))),
-      h("section", { class: "card" }, h("h2", {}, "Hosty", h("a", { class: "btn sm", href: "#/computers" }, "Lista Computers")), hostsTable(o.hosts)),
+      h("section", { class: "card" }, h("h2", {}, "Hosty", h("a", { class: "btn sm", href: "#/computers" }, "Lista Computers")), hostsTable(o.hosts || [])),
       h("section", { class: "card", id: "ota" }, h("h2", {}, "t:updates.ota", h("span", { class: "badge info" }, "t:updates.ota_phases"),
           o.agents_outdated && can("admin") ? h("a", { class: "btn sm primary", href: "#/aktualizacje/ota" }, "Aktualizuj z panelu") : null),
-        h("div", { class: "ota" }, h("div", {}, h("b", {}, String(o.ota.up_to_date)), "aktualne"), h("div", {}, h("b", {}, String(o.ota.outdated)), "t:updates.available"),
-          h("div", {}, h("b", {}, String(o.ota.in_progress)), "w toku"), h("div", {}, h("b", {}, String(o.ota.failed)), "t:updates.error_rollback")),
+        h("div", { class: "ota" }, h("div", {}, h("b", {}, String((o.ota || {}).up_to_date || 0)), "aktualne"), h("div", {}, h("b", {}, String((o.ota || {}).outdated || 0)), "t:updates.available"),
+          h("div", {}, h("b", {}, String((o.ota || {}).in_progress || 0)), "w toku"), h("div", {}, h("b", {}, String((o.ota || {}).failed || 0)), "t:updates.error_rollback")),
         h("p", { class: "note" }, "t:hard.06711975780c")));
-    shell(content);
+      shell(content);
+    } catch (e) {
+      if (e && e.status === 401) return;
+      shell(errorCard(e || { message: String(e) }));
+    }
   }
 
   // ---------- shared view helpers ----------
