@@ -431,15 +431,22 @@ func (s *Server) handleNetworkMap(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSite(w, r, siteID) {
 		return
 	}
-	var nodes json.RawMessage
-	err := s.Store.DB.QueryRow(r.Context(), `SELECT COALESCE(nodes,'{}'::jsonb) FROM network_map_layout WHERE site_id=$1::uuid`, siteID).Scan(&nodes)
+	var nodesRaw []byte
+	err := s.Store.DB.QueryRow(r.Context(), `SELECT COALESCE(nodes,'{}'::jsonb) FROM network_map_layout WHERE site_id=$1::uuid`, siteID).Scan(&nodesRaw)
 	if err == pgx.ErrNoRows {
-		nodes = json.RawMessage(`{}`)
+		nodesRaw = []byte(`{}`)
 		err = nil
 	}
 	if err != nil {
 		s.internalErr(w, r, err)
 		return
+	}
+	// Decode into a plain object so writeJSON never base64-encodes []byte/RawMessage.
+	layout := map[string]any{}
+	if len(nodesRaw) > 0 {
+		if uerr := json.Unmarshal(nodesRaw, &layout); uerr != nil || layout == nil {
+			layout = map[string]any{}
+		}
 	}
 	// Backfill gateway/seed hosts for sites created before auto-seed existed.
 	var cidrs []string
@@ -471,7 +478,7 @@ func (s *Server) handleNetworkMap(w http.ResponseWriter, r *http.Request) {
 	}
 	s.enrichDeviceDisplay(r, devices)
 	s.attachCheckSummaries(r, devices)
-	writeJSON(w, 200, map[string]any{"site_id": siteID, "layout": nodes, "devices": devices})
+	writeJSON(w, 200, map[string]any{"site_id": siteID, "layout": layout, "devices": devices})
 }
 
 func (s *Server) handleNetworkProbeRun(w http.ResponseWriter, r *http.Request) {

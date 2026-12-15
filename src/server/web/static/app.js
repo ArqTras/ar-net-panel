@@ -6713,7 +6713,11 @@ Get-Service ArNetAgent
           try { workspace = await api("GET", "/network/sites/" + selected + "/workspace"); } catch (_) { workspace = null; }
         }
       }
-      const layout = (map.layout && typeof map.layout === "object") ? map.layout : {};
+      let layoutRaw = map.layout;
+      if (typeof layoutRaw === "string") {
+        try { layoutRaw = JSON.parse(layoutRaw); } catch (_) { layoutRaw = {}; }
+      }
+      const layout = (layoutRaw && typeof layoutRaw === "object" && !Array.isArray(layoutRaw)) ? layoutRaw : {};
       const ipInCidrs = (ip, cidrs) => {
         if (!ip || !(cidrs || []).length) return false;
         const parts = ip.split(".").map(Number);
@@ -6970,35 +6974,29 @@ Get-Service ArNetAgent
         placeRing(rest, Math.min(42, 26 + Math.ceil(rest.length / 4) * 2), 58);
         return out;
       };
-      const layoutTooDense = (nodes, ids) => {
-        if (ids.length < 6) return false;
-        let close = 0;
-        for (let i = 0; i < ids.length; i++) {
-          const a = nodes[ids[i]];
-          if (!a) continue;
-          for (let j = i + 1; j < ids.length; j++) {
-            const b = nodes[ids[j]];
-            if (!b) continue;
-            const dx = a.x - b.x, dy = a.y - b.y;
-            if ((dx * dx + dy * dy) < 8 * 8) close++;
-          }
-        }
-        return close > ids.length * 0.35;
+      // Only treat a saved layout as broken when nearly all nodes share one point
+      // (legacy corrupt data). Dense maps with 40+ hosts always look "close" in %
+      // space — never discard a real user layout for that.
+      const layoutIsBrokenStack = (nodes, ids) => {
+        const pts = ids.map((id) => nodes[id]).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+        if (pts.length < 4) return false;
+        const x0 = pts[0].x, y0 = pts[0].y;
+        const same = pts.filter((p) => Math.abs(p.x - x0) < 1.5 && Math.abs(p.y - y0) < 1.5).length;
+        return same >= Math.ceil(pts.length * 0.85);
       };
       const autoGrid = mapDevs.length >= 8 ? layoutRadial(mapDevs) : layoutOnGrid(mapDevs);
       const hasSaved = mapDevs.some((d) => layout[d.id] && layout[d.id].x != null && layout[d.id].y != null);
       mapDevs.forEach((d) => {
         const saved = layout[d.id] || {};
-        if (hasSaved && saved.x != null && saved.y != null) {
-          mapNodes[d.id] = { x: snap(saved.x, 5, 95), y: snap(saved.y, 5, 95) };
+        if (saved.x != null && saved.y != null && Number.isFinite(Number(saved.x)) && Number.isFinite(Number(saved.y))) {
+          mapNodes[d.id] = { x: snap(Number(saved.x), 5, 95), y: snap(Number(saved.y), 5, 95) };
         } else if (autoGrid[d.id]) {
           mapNodes[d.id] = autoGrid[d.id];
         } else {
           mapNodes[d.id] = { x: 50, y: 50 };
         }
       });
-      // Saved layouts that pack nodes on top of each other → fall back to fresh auto layout.
-      if (hasSaved && layoutTooDense(mapNodes, mapDevs.map((d) => d.id))) {
+      if (hasSaved && layoutIsBrokenStack(mapNodes, mapDevs.map((d) => d.id))) {
         Object.keys(autoGrid).forEach((id) => { mapNodes[id] = autoGrid[id]; });
       }
       const linkPairs = (() => {
